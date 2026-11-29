@@ -657,7 +657,7 @@
           {
             "id": "index",
             "text": {
-              "en": "04  /  CLEANUP CHECKS"
+              "en": "04  /  CLEANUP GUIDANCE"
             },
             "transform": {
               "x": 1980,
@@ -674,7 +674,7 @@
           {
             "id": "headline-line1",
             "text": {
-              "en": "Git checks"
+              "en": "See what"
             },
             "transform": {
               "x": 120,
@@ -691,7 +691,7 @@
           {
             "id": "headline-line2",
             "text": {
-              "en": "before cleanup"
+              "en": "you can remove"
             },
             "transform": {
               "x": 120,
@@ -708,7 +708,7 @@
           {
             "id": "subtitle",
             "text": {
-              "en": "Pending contents must be saved\non main. Git state is rechecked\nimmediately before removal."
+              "en": "Clear recommendations for\nwhat to remove, review,\nor keep."
             },
             "transform": {
               "x": 128,
@@ -1145,7 +1145,7 @@
           {
             "id": "headline-line2",
             "text": {
-              "en": "before cleanup"
+              "en": "and discard changes"
             },
             "transform": {
               "x": 800,
@@ -1162,7 +1162,7 @@
           {
             "id": "subtitle",
             "text": {
-              "en": "Compare with main. Review local changes. Discard only after confirmation."
+              "en": "Inspect file diffs and discard unwanted changes with confirmation."
             },
             "transform": {
               "x": 128,

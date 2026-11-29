@@ -271,7 +271,7 @@ def squash_merges(image):
 def review_changes(image):
     p = [start('<clipPath id="review"><rect x="224" y="864" width="2432" height="813" rx="14"/></clipPath>'),
          rect(148, 680, 2580, 1050, 40, 'url(#stage)', '#E0E7F1'),
-         text(202, 746, 'Every file once · Current and staged versions when they differ', 34, '#344B6C', 600),
+         text(202, 746, 'Discard individual files or all uncommitted changes', 34, '#344B6C', 600),
          window(200, 780, 2480, 922, 'aurora-editor · Review changes'),
          '<g clip-path="url(#review)">',
          pixels(image, 224, 864, 2432, 813, '280 90 1830 612'), '</g>', '</svg>']

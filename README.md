@@ -43,7 +43,7 @@ work protected.
     </td>
     <td width="50%">
       <a href="docs/images/intro-en/04-cleanup-decision.png">
-        <img src="docs/images/intro-en/04-cleanup-decision.png" width="100%" alt="Git checks distinguish verified matches on main, unconfirmed merges whose commits stay on a local branch, and protected unique or unverified changes">
+        <img src="docs/images/intro-en/04-cleanup-decision.png" width="100%" alt="See which worktrees are ready to remove, need review, or should be kept, with Git branches and unique or unverified changes protected">
       </a>
     </td>
   </tr>
@@ -67,7 +67,7 @@ work protected.
     </td>
     <td width="50%">
       <a href="docs/images/intro-en/08-review-changes.png">
-        <img src="docs/images/intro-en/08-review-changes.png" width="100%" alt="Review a unified file tree and diff before cleanup, switch between distinct current and staged versions, and discard changes with confirmation">
+        <img src="docs/images/intro-en/08-review-changes.png" width="100%" alt="Browse changed files, inspect their diffs, and discard unwanted uncommitted changes individually or in bulk with confirmation">
       </a>
     </td>
   </tr>
