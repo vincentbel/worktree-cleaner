@@ -76,8 +76,8 @@
 "column.actions" = "Actions";
 "worktree.main" = "Main worktree";
 "project.association.label" = "Included in a %@ project";
-"project.association.binding" = "Project: %@\nProject folder: %@";
-"project.association.help" = "This worktree contains a folder saved in a %@ project.\n\n%@\n\nIt is not selected by default to avoid accidental cleanup. You can still select it manually or use Select All, then clean it up if the Git checks pass. A saved project association does not indicate whether the folder is currently in use.";
+"project.association.binding" = "Project: %@\nPath: %@";
+"project.association.help" = "This folder has been added to a %@ project. To avoid accidental cleanup, it’s left unchecked by default. You can check it manually if needed.\n\n%@";
 "removal.project.message" = "This worktree is included in a saved project. After cleanup, the project's folder will no longer be available.";
 
 "action.delete" = "Clean Up";

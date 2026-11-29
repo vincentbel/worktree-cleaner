@@ -76,8 +76,8 @@
 "column.actions" = "操作";
 "worktree.main" = "Main worktree";
 "project.association.label" = "已加入 %@ 项目";
-"project.association.binding" = "项目：%@\n项目目录：%@";
-"project.association.help" = "这个 worktree 中有目录已保存到 %@ 项目。\n\n%@\n\n为避免误清理，默认不勾选。你仍可手动勾选或使用“全选”，通过 Git 检查后清理。项目关联是保存的目录记录，不表示该目录当前正在使用。";
+"project.association.binding" = "项目：%@\n路径：%@";
+"project.association.help" = "此目录已添加到 %@ 项目。为避免误清理，默认不勾选，需要时可手动勾选。\n\n%@";
 "removal.project.message" = "这个 worktree 已加入保存的项目。清理后，对应的项目目录将不可用。";
 
 "action.delete" = "清理";
