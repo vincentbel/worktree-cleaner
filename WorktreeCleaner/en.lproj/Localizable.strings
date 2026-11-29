@@ -74,6 +74,7 @@
 "column.recommendation" = "Recommendation";
 "column.path" = "Path";
 "column.actions" = "Actions";
+"column.resize" = "Resize %@ column";
 "worktree.main" = "Main worktree";
 "project.association.label" = "Included in a %@ project";
 "project.association.binding" = "Project: %@\nPath: %@";
