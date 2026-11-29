@@ -38,6 +38,13 @@ final class DiffReviewState {
   var splitDiff = false
   var wrapLines = true
   var refreshID = UUID()
+  var pendingDiscard: WorktreeDiscardPlan?
+  var discardError: String?
+  private(set) var isPreparingDiscard = false
+  private(set) var isDiscarding = false
+  private(set) var discardSelection: DiffFileSelection?
+  @ObservationIgnored var reviewOrder: [DiffFileSelection] = []
+  var isBusy: Bool { isLoading || isPreparingDiscard || isDiscarding }
   private(set) var revision = UUID()
   var patchKey: String { (selection?.id ?? "") + revision.uuidString }
   private let workspace = GitWorkspace()
@@ -79,14 +86,17 @@ final class DiffReviewState {
       cacheOrder = []
       for mode in DiffReviewMode.allCases {
         if let old = selections[mode],
-          result.groups.first(where: { $0.scope == old.scope })?.files.prefix(Self.fileTreeLimit)
-            .contains(old.file) == true
+          let file = result.groups.first(where: { $0.scope == old.scope })?.files.prefix(
+            Self.fileTreeLimit
+          )
+          .first(where: { $0.path == old.file.path })
         {
+          selections[mode] = DiffFileSelection(scope: old.scope, file: file)
           continue
         }
         let scope: WorktreeDiffScope = mode == .comparison ? .ahead : .unstaged
         let group =
-          result.groups.first { $0.scope == scope }
+          result.groups.first { $0.scope == scope && !$0.files.isEmpty }
           ?? result.groups.first { mode.scopes.contains($0.scope) && !$0.files.isEmpty }
         selections[mode] = group?.files.first.map {
           DiffFileSelection(scope: group!.scope, file: $0)
@@ -137,6 +147,77 @@ final class DiffReviewState {
       for: selection.file, scope: selection.scope, in: comparison)
     guard currentPatch == patch else { throw WorktreeDiffError.staleComparison }
     return try await workspace.contents(for: selection.file, scope: selection.scope, in: comparison)
+  }
+
+  func hasUncommittedChanges(_ file: WorktreeFileChange) -> Bool {
+    uncommittedPaths.contains(file.path)
+      || file.previousPath.map(uncommittedPaths.contains) == true
+  }
+
+  func reviewUncommitted(_ file: WorktreeFileChange, scope: WorktreeDiffScope? = nil) {
+    guard let comparison else { return }
+    let paths = Set([file.path, file.previousPath].compactMap { $0 })
+    let scopes: [WorktreeDiffScope] = scope.map { [$0] } ?? [.unstaged, .staged]
+    for scope in scopes {
+      if let change = comparison.groups.first(where: { $0.scope == scope })?.files.first(where: {
+        paths.contains($0.path) || $0.previousPath.map(paths.contains) == true
+      }) {
+        mode = .workspace
+        select(DiffFileSelection(scope: scope, file: change))
+        return
+      }
+    }
+  }
+
+  func prepareDiscard(for selection: DiffFileSelection? = nil) async {
+    guard !isBusy else { return }
+    isPreparingDiscard = true
+    discardError = nil
+    discardSelection = selection
+    let displayedPatch = self.selection == selection ? patch : nil
+    defer { isPreparingDiscard = false }
+    do {
+      let plan = try await workspace.prepareDiscard(
+        in: worktree, paths: selection.map { [$0.file.path] })
+      guard plan.head == comparison?.head else { throw WorktreeDiscardError.stalePlan }
+      if let selection, let displayedPatch, let comparison {
+        let current = try await workspace.patch(
+          for: selection.file, scope: selection.scope, in: comparison)
+        guard current == displayedPatch else { throw WorktreeDiscardError.stalePlan }
+      }
+      pendingDiscard = plan
+    } catch {
+      await load()
+      discardError = error.localizedDescription
+    }
+  }
+
+  func discard(_ plan: WorktreeDiscardPlan, onChanges: () async -> Void) async {
+    guard !isBusy else { return }
+    pendingDiscard = nil
+    isDiscarding = true
+    defer { isDiscarding = false }
+    let order = reviewOrder
+    let index = discardSelection.flatMap { order.firstIndex(of: $0) }
+    let next =
+      index.map { Array(order.dropFirst($0 + 1)) + Array(order.prefix($0).reversed()) } ?? []
+    var failure: String?
+    do { _ = try await workspace.discardChanges(plan) } catch {
+      failure = error.localizedDescription
+    }
+    await load()
+    if failure == nil, discardSelection != nil {
+      for candidate in next {
+        if let file = comparison?.groups.first(where: { $0.scope == candidate.scope })?.files
+          .prefix(Self.fileTreeLimit).first(where: { $0.path == candidate.file.path })
+        {
+          selections[.workspace] = DiffFileSelection(scope: candidate.scope, file: file)
+          break
+        }
+      }
+    }
+    await onChanges()
+    discardError = failure
   }
 
   func endpoints(for scope: WorktreeDiffScope) -> String {

@@ -20,9 +20,15 @@ struct ContentView: View {
     ZStack(alignment: .trailing) {
       workspace
       if let diffReview {
-        DiffReviewOverlay(presentation: diffReview) {
+        DiffReviewOverlay(
+          presentation: diffReview,
+          onChanges: {
+            await model.loadSelectedRepository(synchronizeRemote: false)
+          }
+        ) {
           withAnimation(.easeInOut(duration: 0.2)) { self.diffReview = nil }
         }
+        .id(diffReview.id)
         .ignoresSafeArea(.container, edges: .top)
       }
     }

@@ -17,3 +17,9 @@
 "error.diff.unsupportedFile" = "此文件无法作为文本比较，请在外部编辑器中查看。";
 "error.diff.tooLarge" = "差异或文件超过 8 MB，无法预览。请在外部编辑器中查看。";
 "error.diff.timedOut" = "读取差异超时，请刷新后重试。";
+
+"error.discard.no_changes" = "没有可丢弃的未提交改动。";
+"error.discard.stale_plan" = "工作区已变化，请查看刷新后的改动并重新确认。";
+"error.discard.index_locked" = "Git 正在更新暂存区，请等待操作完成后重试。";
+"error.discard.unsupported_path" = "此操作不支持冲突、子模块、嵌套仓库或文件与目录的替换。请在 Git 客户端中处理此路径：%@";
+"error.discard.partial_failure" = "部分改动可能已丢弃，请查看刷新后的改动再继续。%@";

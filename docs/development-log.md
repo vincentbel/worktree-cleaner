@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+- Discard is a separate, explicitly confirmed mutation from worktree cleanup.
+  It restores a file's index and working copy together to the worktree's own
+  HEAD, and sends new files to macOS Trash. Confirmation snapshots include both
+  sides of renames and distinct staged versions. The core rejects changed
+  snapshots before mutation and reports partial completion if a later step
+  fails; the app refreshes cleanup eligibility rather than deleting the
+  worktree automatically.
+
 - Git rejects ordinary worktree removal when the index or working directory is
   dirty, even when all pending contents already exist on the remote default
   branch. The cleanup preflight now checks every pending disk and index version

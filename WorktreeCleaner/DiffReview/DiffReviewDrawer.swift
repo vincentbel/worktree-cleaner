@@ -8,16 +8,27 @@ struct DiffReviewPresentation: Identifiable {
 }
 
 struct DiffReviewOverlay: View {
-  let presentation: DiffReviewPresentation
+  @State private var state: DiffReviewState
+  let onChanges: () async -> Void
   let onClose: () -> Void
+
+  init(
+    presentation: DiffReviewPresentation, onChanges: @escaping () async -> Void,
+    onClose: @escaping () -> Void
+  ) {
+    _state = State(
+      initialValue: DiffReviewState(worktree: presentation.worktree, mode: presentation.mode))
+    self.onChanges = onChanges
+    self.onClose = onClose
+  }
 
   var body: some View {
     GeometryReader { geometry in
       ZStack(alignment: .trailing) {
         Color.black.opacity(0.22)
-          .contentShape(Rectangle()).onTapGesture(perform: onClose).accessibilityHidden(true)
-        DiffReviewDrawer(worktree: presentation.worktree, mode: presentation.mode, onClose: onClose)
-          .id(presentation.id)
+          .contentShape(Rectangle()).onTapGesture { if !state.isDiscarding { onClose() } }
+          .accessibilityHidden(true)
+        DiffReviewDrawer(state: state, onChanges: onChanges, onClose: onClose)
           .frame(width: geometry.size.width * 0.9, height: geometry.size.height)
           .background(Color(nsColor: .textBackgroundColor))
           .overlay(alignment: .leading) {
@@ -30,16 +41,12 @@ struct DiffReviewOverlay: View {
 }
 
 private struct DiffReviewDrawer: View {
-  @State private var state: DiffReviewState
+  @Bindable var state: DiffReviewState
   @State private var browserWidth: CGFloat = 300
   @State private var dragWidth: CGFloat?
   @State private var viewerError: String?
+  let onChanges: () async -> Void
   let onClose: () -> Void
-
-  init(worktree: GitWorktree, mode: DiffReviewMode, onClose: @escaping () -> Void) {
-    _state = State(initialValue: DiffReviewState(worktree: worktree, mode: mode))
-    self.onClose = onClose
-  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -48,7 +55,7 @@ private struct DiffReviewDrawer: View {
       GeometryReader { geometry in
         HStack(spacing: 0) {
           Group {
-            if state.isLoading {
+            if state.isLoading && state.comparison == nil {
               ProgressView()
             } else if let error = state.error {
               message(error)
@@ -65,6 +72,7 @@ private struct DiffReviewDrawer: View {
                   Divider()
                 }
                 DiffFileTree(state: state)
+                  .disabled(state.isBusy)
               }
             }
           }
@@ -92,6 +100,30 @@ private struct DiffReviewDrawer: View {
       await state.loadPatch()
     }
     .onChange(of: state.mode) { state.showAllContext = false }
+    .sheet(item: $state.pendingDiscard) { plan in
+      DiffDiscardConfirmation(
+        plan: plan, selection: state.discardSelection,
+        worktreeName: state.worktree.branch ?? state.worktree.path.lastPathComponent,
+        onReviewOther: { scope in
+          state.pendingDiscard = nil
+          if let selection = state.discardSelection {
+            state.reviewUncommitted(selection.file, scope: scope)
+          }
+        },
+        onDiscard: {
+          Task { await state.discard(plan, onChanges: onChanges) }
+        })
+    }
+    .alert(
+      L10n.string("alert.operation_failed"),
+      isPresented: Binding(
+        get: { state.discardError != nil }, set: { if !$0 { state.discardError = nil } }
+      )
+    ) {
+      Button(L10n.string("common.ok"), role: .cancel) {}
+    } message: {
+      Text(state.discardError ?? "")
+    }
   }
 
   private var header: some View {
@@ -103,15 +135,30 @@ private struct DiffReviewDrawer: View {
         )
         .lineLimit(1)
         Spacer(minLength: 4)
+        if state.isPreparingDiscard || state.isDiscarding {
+          ProgressView().controlSize(.small).frame(width: 28, height: 28)
+            .accessibilityLabel(
+              L10n.string(state.isDiscarding ? "discard.in_progress" : "discard.preparing"))
+        }
+        Menu {
+          Button(L10n.string("discard.all_action"), role: .destructive) {
+            Task { await state.prepareDiscard() }
+          }.disabled(state.uncommittedPaths.isEmpty || state.isBusy)
+        } label: {
+          Image(systemName: "ellipsis").frame(width: 28, height: 28)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+          .help(L10n.string("diff.worktree_actions")).accessibilityLabel(
+            L10n.string("diff.worktree_actions"))
         Button {
           state.refreshID = UUID()
         } label: {
           Image(systemName: "arrow.clockwise").frame(width: 28, height: 28)
-        }.help(L10n.string("toolbar.refresh")).disabled(state.isLoading)
+        }.help(L10n.string("toolbar.refresh")).disabled(state.isBusy)
         Button(action: onClose) {
           Image(systemName: "xmark").frame(width: 28, height: 28)
         }.help(L10n.string("diff.close")).accessibilityLabel(L10n.string("diff.close"))
           .keyboardShortcut(.escape, modifiers: [])
+          .disabled(state.isDiscarding)
       }
       .buttonStyle(.plain).foregroundStyle(.secondary)
       .frame(height: 43).padding(.horizontal, 16)
@@ -148,6 +195,7 @@ private struct DiffReviewDrawer: View {
             if mode == state.mode { Rectangle().fill(Color.accentColor).frame(height: 2) }
           }
         }.buttonStyle(.plain).accessibilityAddTraits(mode == state.mode ? .isSelected : [])
+          .disabled(state.isPreparingDiscard || state.isDiscarding)
       }
     }.fixedSize(horizontal: true, vertical: false)
   }
@@ -181,7 +229,19 @@ private struct DiffReviewDrawer: View {
             DiffLineStats(additions: selection.file.additions, deletions: selection.file.deletions)
               .font(.system(size: 11))
           }
-          fileActions(for: selection)
+          if state.mode == .workspace {
+            Button(role: .destructive) {
+              Task { await state.prepareDiscard(for: selection) }
+            } label: {
+              Image(systemName: "arrow.uturn.backward").frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(.secondary)
+              .help(L10n.string("discard.file_action")).accessibilityLabel(
+                L10n.string("discard.file_action")
+              )
+              .disabled(state.isBusy || state.isLoadingPatch)
+          }
+          fileActions(for: selection).disabled(state.isBusy)
         }
         .padding(.horizontal, 16).frame(height: 36)
         Divider()
@@ -231,6 +291,10 @@ private struct DiffReviewDrawer: View {
           || state.patch?.text.contains("\n@@") != true
       )
       .help(state.contextError ?? "")
+      if state.mode == .comparison && state.hasUncommittedChanges(selection.file) {
+        Divider()
+        Button(L10n.string("diff.review_workspace")) { state.reviewUncommitted(selection.file) }
+      }
     } label: {
       Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
     }

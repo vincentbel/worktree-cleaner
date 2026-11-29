@@ -73,6 +73,7 @@ private final class DiffTreeItem: NSObject {
 }
 
 private final class DiffOutlineView: NSOutlineView {
+  var allowsInteraction = true
   override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
     var frame = super.frameOfCell(atColumn: column, row: row)
     if !frame.isEmpty {
@@ -91,6 +92,7 @@ private final class DiffOutlineView: NSOutlineView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    guard allowsInteraction else { return }
     let row = row(at: convert(event.locationInWindow, from: nil))
     guard row >= 0, let item = item(atRow: row), isExpandable(item) else {
       super.mouseDown(with: event)
@@ -127,6 +129,9 @@ struct DiffFileTree: NSViewRepresentable {
     outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
     outline.dataSource = context.coordinator
     outline.delegate = context.coordinator
+    let menu = NSMenu()
+    menu.delegate = context.coordinator
+    outline.menu = menu
     outline.allowsEmptySelection = true
     outline.setAccessibilityLabel(L10n.string("diff.file_tree"))
     let scroll = NSScrollView()
@@ -143,27 +148,35 @@ struct DiffFileTree: NSViewRepresentable {
     context.coordinator.update(state)
   }
 
-  @MainActor final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+  @MainActor
+  final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate
+  {
     var state: DiffReviewState
     weak var outline: NSOutlineView?
     private var roots: [DiffTreeItem] = []
     private var lastGroups: [WorktreeDiffGroup] = []
     private var lastMode: DiffReviewMode?
+    private var lastSelectionID: String?
     private var updating = false
+    private var contextSelection: DiffFileSelection?
 
     init(state: DiffReviewState) { self.state = state }
 
     func update(_ state: DiffReviewState) {
       self.state = state
       guard let outline else { return }
+      (outline as? DiffOutlineView)?.allowsInteraction = !state.isBusy
       updating = true
       defer { updating = false }
       if lastGroups != state.groups || lastMode != state.mode {
+        let sameMode = lastMode == state.mode
+        let origin = outline.enclosingScrollView?.contentView.bounds.origin
+        let expanded = sameMode ? expandedItems() : state.expandedIDs[state.mode]
         lastGroups = state.groups
         lastMode = state.mode
         roots = DiffTreeItem.roots(state.groups)
         outline.reloadData()
-        if let expanded = state.expandedIDs[state.mode] {
+        if let expanded {
           visit(roots) { if expanded.contains($0.id) { outline.expandItem($0) } }
         } else {
           for item in roots
@@ -171,15 +184,38 @@ struct DiffFileTree: NSViewRepresentable {
             outline.expandItem(item, expandChildren: true)
           }
         }
+        if sameMode, let origin, let scroll = outline.enclosingScrollView {
+          scroll.contentView.scroll(to: origin)
+          scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        var order: [DiffFileSelection] = []
+        visit(roots) {
+          if let file = $0.file { order.append(DiffFileSelection(scope: $0.scope, file: file)) }
+        }
+        state.reviewOrder = order
       }
       if let id = state.selection?.id {
+        let selectionChanged = lastSelectionID != id
+        lastSelectionID = id
         var target: DiffTreeItem?
         visit(roots) { if $0.id == id { target = $0 } }
-        if let target, outline.row(forItem: target) >= 0 {
-          outline.selectRowIndexes(
-            IndexSet(integer: outline.row(forItem: target)), byExtendingSelection: false)
+        if let target {
+          if selectionChanged {
+            var ancestors: [Any] = []
+            var parent = outline.parent(forItem: target)
+            while let item = parent {
+              ancestors.append(item)
+              parent = outline.parent(forItem: item)
+            }
+            for ancestor in ancestors.reversed() { outline.expandItem(ancestor) }
+          }
+          if outline.row(forItem: target) >= 0 {
+            outline.selectRowIndexes(
+              IndexSet(integer: outline.row(forItem: target)), byExtendingSelection: false)
+          }
         }
       } else {
+        lastSelectionID = nil
         outline.deselectAll(nil)
       }
     }
@@ -195,7 +231,7 @@ struct DiffFileTree: NSViewRepresentable {
       return item.file == nil
     }
     func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-      (item as? DiffTreeItem)?.file != nil
+      !state.isBusy && (item as? DiffTreeItem)?.file != nil
     }
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
       guard let item = item as? DiffTreeItem, item.isGroup else { return 26 }
@@ -208,13 +244,51 @@ struct DiffFileTree: NSViewRepresentable {
       return NSHostingView(rootView: DiffTreeRow(item: item, uncommitted: state.uncommittedPaths))
     }
     func outlineViewSelectionDidChange(_ notification: Notification) {
-      guard !updating, let outline,
+      guard !updating, !state.isBusy, let outline,
         let item = outline.item(atRow: outline.selectedRow) as? DiffTreeItem, let file = item.file
       else { return }
       state.select(DiffFileSelection(scope: item.scope, file: file))
     }
     func outlineViewItemDidExpand(_ notification: Notification) { saveExpansion() }
     func outlineViewItemDidCollapse(_ notification: Notification) { saveExpansion() }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+      menu.removeAllItems()
+      contextSelection = nil
+      guard !state.isBusy, let outline,
+        let item = outline.item(atRow: outline.clickedRow) as? DiffTreeItem, let file = item.file
+      else { return }
+      let selection = DiffFileSelection(scope: item.scope, file: file)
+      contextSelection = selection
+      state.select(selection)
+      let copy = NSMenuItem(
+        title: L10n.string("action.copy_path"), action: #selector(copyPath), keyEquivalent: "")
+      copy.target = self
+      menu.addItem(copy)
+      if state.mode == .workspace || state.hasUncommittedChanges(file) {
+        menu.addItem(.separator())
+        let action = NSMenuItem(
+          title: L10n.string(
+            state.mode == .workspace ? "discard.file_action" : "diff.review_workspace"),
+          action: #selector(reviewOrDiscard), keyEquivalent: "")
+        action.target = self
+        menu.addItem(action)
+      }
+    }
+
+    @objc private func copyPath() {
+      guard let selection = contextSelection else { return }
+      OpenTargetService().copyPath(state.worktree.path.appending(path: selection.file.path))
+    }
+
+    @objc private func reviewOrDiscard() {
+      guard let selection = contextSelection else { return }
+      if state.mode == .comparison {
+        state.reviewUncommitted(selection.file)
+      } else {
+        Task { await state.prepareDiscard(for: selection) }
+      }
+    }
 
     private func saveExpansion() {
       guard !updating else { return }

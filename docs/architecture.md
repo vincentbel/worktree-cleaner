@@ -52,6 +52,8 @@ tests. Its initial responsibilities are deliberately small:
 4. Perform a preflight check and remove an eligible linked worktree.
 5. Return cumulative file changes for staged, unstaged, ahead, behind, and direct
    comparisons, plus a selected file's patch and on-demand full contents.
+6. Prepare and execute a confirmed discard of one file's or all uncommitted
+   changes, with a fresh check of the confirmed contents before mutation.
 
 Git command execution, output parsing, traversal, bounded concurrency, disk
 measurement, and recommendation rules remain implementation details behind this
@@ -284,6 +286,29 @@ files. Line wrapping is enabled by default; display choices survive file and
 tab switches. The toolbar stacks into two rows in narrower windows. Individual
 file headers show the path, line totals and a menu for copying the path or
 expanding the entire file; context can also be expanded inline.
+
+Working-change file headers and tree context menus offer a confirmed discard of
+the file's staged and unstaged changes together. Comparison file menus first
+navigate to that file's working changes. The drawer's worktree menu also offers
+discarding all uncommitted changes. Confirmation states which existing files
+will return to this worktree's HEAD and which new files will move to macOS
+Trash; it calls out staged changes and can navigate to the other working-change
+group before confirmation. After discarding, the drawer selects the next file
+in tree order, preserves expansion and scroll position, and refreshes both the
+comparison and repository cleanup recommendations. Discarding never removes a
+worktree or branch.
+
+`GitWorkspace.prepareDiscard` captures HEAD and its symbolic branch, selected
+index entries, and streamed SHA-256 hashes of disk contents and permissions.
+`discardChanges` rechecks that snapshot before mutation. A rename includes both
+paths. New files, including staged additions, go to Trash before a literal,
+NUL-delimited `git restore --source=<confirmed HEAD> --staged --worktree`
+restores the selected tracked paths. Ignored files remain outside the operation.
+Conflicts, submodules, nested repositories, directory replacements and paths
+through symbolic-link parents are rejected. A changed confirmation is rejected;
+an error after mutation starts reports possible partial completion and refreshes
+the UI. These filesystem and Git operations are not one atomic transaction, so
+editors and other Git clients should remain idle during execution.
 
 `WorktreeCore` fixes the current HEAD, remote default-branch commit and merge base
 for each comparison. Ahead compares the merge base with the working directory;

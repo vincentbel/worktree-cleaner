@@ -184,3 +184,19 @@
 "diff.no_text_changes" = "没有文本差异";
 "diff.metadata_only" = "仅文件路径或权限有变动，没有文本差异。";
 "diff.file_tree_limit" = "每组最多显示 %d 个文件。超出部分未列出，统计仍包含全部文件。";
+
+"diff.worktree_actions" = "Worktree 操作";
+"discard.file_action" = "丢弃此文件的未提交改动…";
+"discard.all_action" = "丢弃全部未提交改动…";
+"discard.in_progress" = "正在丢弃改动";
+"discard.preparing" = "正在检查改动";
+"discard.confirm.all_title" = "丢弃全部未提交改动？";
+"discard.confirm.file_title" = "丢弃此文件的未提交改动？";
+"discard.confirm.restore" = "%d 个已有文件恢复到此 worktree 的最近提交。";
+"discard.confirm.trash" = "%d 个新增文件移到废纸篓。";
+"discard.confirm.both" = "已暂存和未暂存的改动都会丢弃。";
+"discard.confirm.staged" = "包含已暂存改动。";
+"discard.confirm.warning" = "丢弃的未提交改动无法通过 Git 恢复。";
+"discard.confirm.button" = "丢弃改动";
+"discard.review_staged" = "查看已暂存改动";
+"discard.review_unstaged" = "查看未暂存改动";

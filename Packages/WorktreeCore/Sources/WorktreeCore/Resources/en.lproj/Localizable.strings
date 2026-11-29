@@ -17,3 +17,9 @@
 "error.diff.unsupportedFile" = "This file cannot be compared as text. Open it in an external editor.";
 "error.diff.tooLarge" = "The diff or file exceeds the 8 MB preview limit. Open it in an external editor.";
 "error.diff.timedOut" = "Reading the diff timed out. Refresh and try again.";
+
+"error.discard.no_changes" = "There are no uncommitted changes to discard.";
+"error.discard.stale_plan" = "The worktree changed. Review the refreshed changes and confirm again.";
+"error.discard.index_locked" = "Git is updating the index. Wait for it to finish, then try again.";
+"error.discard.unsupported_path" = "This operation cannot discard conflicts, submodules, nested repositories or directory replacements. Handle this path in your Git client: %@";
+"error.discard.partial_failure" = "Some changes may have been discarded. Review the refreshed changes before continuing. %@";
