@@ -29,6 +29,8 @@ public struct GitWorktree: Identifiable, Equatable, Sendable {
   public let prunableReason: String?
   public let status: WorktreeStatus?
   public let cleanupRecommendation: CleanupRecommendation
+  public let mergeEvidence: WorktreeMergeEvidence?
+  public let localChanges: LocalChangesComparison?
 
   init(
     path: URL,
@@ -42,7 +44,9 @@ public struct GitWorktree: Identifiable, Equatable, Sendable {
     prunableReason: String?,
     status: WorktreeStatus?,
     cleanupRecommendation: CleanupRecommendation,
-    commitDate: Date? = nil
+    commitDate: Date? = nil,
+    mergeEvidence: WorktreeMergeEvidence? = nil,
+    localChanges: LocalChangesComparison? = nil
   ) {
     self.path = path
     self.head = head
@@ -56,7 +60,27 @@ public struct GitWorktree: Identifiable, Equatable, Sendable {
     self.prunableReason = prunableReason
     self.status = status
     self.cleanupRecommendation = cleanupRecommendation
+    self.mergeEvidence = mergeEvidence
+    self.localChanges = localChanges
   }
+}
+
+public enum WorktreeMergeEvidence: Equatable, Sendable {
+  case ancestor(target: String)
+  case matchingChanges(target: String, commit: String)
+
+  public var target: String {
+    switch self {
+    case .ancestor(let target), .matchingChanges(let target, _): target
+    }
+  }
+}
+
+public struct LocalChangesComparison: Equatable, Sendable {
+  public let target: String
+  public internal(set) var matchingFileCount = 0
+  public internal(set) var differingFileCount = 0
+  public internal(set) var unverifiedFileCount = 0
 }
 
 public enum CleanupRecommendation: Equatable, Sendable {
@@ -76,6 +100,7 @@ public enum CleanupReviewReason: Equatable, Sendable {
   case cleanupTargetUnavailable
   case notMerged(target: String, preservingBranch: String)
   case detachedHeadNotMerged(target: String)
+  case detachedHeadWithoutPreservingBranch(target: String)
 }
 
 public struct WorktreeStatus: Equatable, Sendable {
