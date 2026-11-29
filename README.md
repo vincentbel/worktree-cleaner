@@ -61,15 +61,32 @@ work protected.
   </tr>
 </table>
 
+### Squash merge detection
+
+Worktree Cleaner can recognize a squash merge even when it gives the changes a
+new commit ID. For example, if a fix and its test were committed separately and
+squashed into one commit, the app checks their combined change against that one
+commit on the default branch. It uses commit messages to find candidates in local
+Git history and verifies the file versions before and after the change.
+
+The **Recommendation** column shows **Merged** with the matching commit ID. If
+the history check is inconclusive, the row shows **Merge into … unconfirmed**.
+This feature is available in [source builds](docs/development.md#command-line-build).
+
+A merged worktree can still have local changes. Hover over its **Status** to see
+how many files match the default branch, differ, or are unverified. The comparison
+includes staged, unstaged, and untracked changes. Git must report a clean
+worktree before the app can remove it.
+
 ## Safety guarantees
 
 - **State is rechecked immediately before removal.**
 - **Worktrees are never force-removed, and branches are never deleted.**
 - **Main, dirty, and locked worktrees are blocked.**
-- A clean unmerged worktree can be removed when a local branch keeps its commits
-  reachable, including a detached HEAD. The app shows the preserving branch and
-  rechecks it before removal. Without a preserving local branch, an unmerged
-  detached HEAD is blocked until you create one.
+- A clean worktree with an unconfirmed merge can be removed when a local branch
+  keeps its commits reachable. The app shows the preserving branch and rechecks
+  it before removal. A detached HEAD also needs a preserving local branch when
+  the app confirms the merge by matching changes.
 
 ## Install
 

@@ -46,7 +46,7 @@
 "error.directory_overlap" = "This directory overlaps an existing scan directory: %@";
 
 "removal.confirm.title" = "Clean Up This Worktree?";
-"removal.unmerged.title" = "This Worktree Has Not Been Merged into the Main Branch (%@)";
+"removal.unmerged.title" = "Merge into %@ Is Unconfirmed";
 "removal.unmerged.button" = "Clean Up Anyway";
 "removal.permanent.button" = "Clean Up Worktree";
 "removal.unmerged.message" = "Cleanup only removes the Worktree directory. Committed code is preserved by the local branch “%@”, which will be kept.\n\nDirectory: %@";
@@ -83,7 +83,7 @@
 "action.delete" = "Clean Up";
 "action.batch_cleanup" = "Clean Up Selected…";
 "action.batch_cleanup.help" = "Clean up selected worktree directories or leftover records without deleting Git branches";
-"action.delete.unmerged_help" = "Clean up this Worktree that has not been merged into the main branch; the local branch preserving its commits will be kept";
+"action.delete.unmerged_help" = "Clean up this Worktree with an unconfirmed merge. The local branch preserves its commits";
 "action.delete.help" = "Clean up this Worktree directory without deleting Git branches";
 "action.prune_registration" = "Clean Up Leftover Record";
 "action.prune_registration.help" = "Clean up invalid Git Worktree records without deleting branches or existing files";
@@ -100,7 +100,7 @@
 "batch.confirm.breakdown.title" = "Selected Worktrees";
 "batch.confirm.breakdown.merged" = "Merged into the main branch";
 "batch.confirm.breakdown.merged.detail" = "The code is already available from the main branch";
-"batch.confirm.breakdown.unmerged" = "Not merged into the main branch";
+"batch.confirm.breakdown.unmerged" = "Merge unconfirmed";
 "batch.confirm.breakdown.unmerged.detail" = "Local branches preserving these commits will be kept";
 "batch.confirm.breakdown.registrations" = "Leftover records";
 "batch.confirm.breakdown.registrations.detail" = "Only the selected records are removed; branches and existing files are kept";
@@ -125,18 +125,22 @@
 "recommendation.missing_path_locked.detail" = "Unlock it before cleaning it up";
 "recommendation.uncommitted" = "Cannot clean up yet";
 "recommendation.uncommitted.detail" = "Git cannot recover uncommitted changes after the directory is deleted";
+"recommendation.merged_with_changes" = "Merged into %@, with local changes";
+"status.compared_to_target" = "Compared with %1$@\nMatching files: %2$ld · Different files: %3$ld · Unverified files: %4$ld";
 "recommendation.locked" = "Cannot clean up yet";
 "recommendation.locked.detail" = "This Worktree is locked; unlock it first";
 "recommendation.locked_reason" = "This Worktree is locked: %@";
 "recommendation.blocked" = "Cannot clean up yet";
 "recommendation.cleanup_target_unavailable" = "Cannot clean up yet";
 "recommendation.cleanup_target_unavailable.detail" = "The main branch was not found, so the app cannot tell whether the code was merged";
-"recommendation.not_merged" = "Not merged into the main branch (%@)";
+"recommendation.not_merged" = "Merge into %@ unconfirmed";
 "recommendation.not_merged.detail" = "Can be cleaned up; commits are preserved by local branch %@";
-"recommendation.detached_not_merged" = "Not merged into the main branch (%@), with no local branch preserving its commits";
+"recommendation.detached_not_merged" = "Merge into %@ unconfirmed";
 "recommendation.detached_not_merged.detail" = "Create a branch first, or these commits may be difficult to recover after cleanup";
+"recommendation.merged_detached" = "Merged into %@, original commits need a branch";
 "recommendation.cleanable" = "Merged into the main branch (%@); safe to clean up";
 "recommendation.cleanable.detail" = "The code is already available from the main branch";
+"recommendation.matching_changes.detail" = "Changes match commit %@";
 
 "open_target.finder" = "Finder";
 "open_target.terminal" = "Terminal";

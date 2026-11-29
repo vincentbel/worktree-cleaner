@@ -428,7 +428,8 @@ final class AppState {
 
     do {
       async let projects = agentProjectCatalog.snapshot()
-      let loadedSnapshot = try await workspace.snapshot(of: repository)
+      var loadedSnapshot = try await workspace.snapshot(
+        of: repository, inspectChanges: !synchronizeRemote)
       let loadedProjects = await projects
       guard activeSnapshotLoadID == loadID,
         selectedRepositoryID == repository.id
@@ -438,6 +439,13 @@ final class AppState {
       agentProjectSnapshot = loadedProjects
       snapshot = loadedSnapshot
       applyCachedDiskUsage(for: repository.id)
+      if synchronizeRemote, loadedSnapshot.repository.linkedWorktreeCount > 0 {
+        loadedSnapshot = try await workspace.snapshot(of: loadedSnapshot.repository)
+        guard activeSnapshotLoadID == loadID, selectedRepositoryID == repository.id else { return }
+        updateRepository(loadedSnapshot.repository)
+        snapshotsByRepositoryID[repository.id] = loadedSnapshot
+        snapshot = loadedSnapshot
+      }
       persistWorkspaceCache()
       if diskUsageCache[repository.id]?.isReusable(for: loadedSnapshot) != true {
         startMeasuringDiskUsage(for: loadedSnapshot, loadID: loadID)
@@ -536,7 +544,7 @@ final class AppState {
     }
 
     do {
-      try await workspace.remove(worktree, from: repository)
+      try await removeWorktree(worktree, from: repository)
       let loadedSnapshot = try await workspace.snapshot(of: repository)
       guard activeSnapshotLoadID == loadID,
         selectedRepositoryID == repository.id
@@ -615,7 +623,7 @@ final class AppState {
       )
       removingWorktreeID = worktree.id
       do {
-        try await workspace.remove(worktree, from: repository, policy: .allowUnmerged)
+        try await removeWorktree(worktree, from: repository)
         removedCount += 1
       } catch {
         let label = worktree.branch ?? worktree.path.lastPathComponent
@@ -641,6 +649,17 @@ final class AppState {
       guard activeSnapshotLoadID == loadID else { return }
       errorMessage = error.localizedDescription
     }
+  }
+
+  private func removeWorktree(_ worktree: GitWorktree, from repository: GitRepository) async throws
+  {
+    let policy: WorktreeRemovalPolicy
+    if case .needsReview(reason: .notMerged) = worktree.cleanupRecommendation {
+      policy = .allowUnmerged
+    } else {
+      policy = .cleanableOnly
+    }
+    try await workspace.remove(worktree, from: repository, policy: policy)
   }
 
   func prune(_ worktree: GitWorktree) async {

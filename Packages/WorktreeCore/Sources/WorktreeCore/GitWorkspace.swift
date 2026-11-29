@@ -6,6 +6,8 @@ public enum WorktreeRemovalPolicy: Sendable {
 }
 
 public struct GitWorkspace: Sendable {
+  private let squashMatches = SquashMatchCache()
+
   public init() {}
 
   public func discover(
@@ -26,7 +28,9 @@ public struct GitWorkspace: Sendable {
     }
   }
 
-  public func snapshot(of repository: GitRepository) async throws -> RepositorySnapshot {
+  public func snapshot(
+    of repository: GitRepository, inspectChanges: Bool = true
+  ) async throws -> RepositorySnapshot {
     let runner = GitCommandRunner()
     let output = try runner.runData(
       ["worktree", "list", "--porcelain", "-z", "--expire", "now"],
@@ -37,7 +41,8 @@ public struct GitWorkspace: Sendable {
       output,
       repository: repository,
       cleanupTarget: cleanupTarget,
-      commitDates: commitDates(in: output, repository: repository)
+      commitDates: commitDates(in: output, repository: repository),
+      inspectChanges: inspectChanges
     )
     let refreshedRepository = GitRepository(
       workingTreeURL: repository.workingTreeURL,
@@ -441,11 +446,20 @@ public struct GitWorkspace: Sendable {
   private func parseWorktrees(
     _ data: Data,
     repository: GitRepository,
-    cleanupTarget: String?,
+    cleanupTarget: CleanupTarget?,
     worktreeID: GitWorktree.ID? = nil,
     includeStatus: Bool = true,
-    commitDates: [String: Date] = [:]
+    commitDates: [String: Date] = [:],
+    inspectChanges: Bool = true
   ) throws -> [GitWorktree] {
+    var inspection =
+      inspectChanges
+      ? cleanupTarget.map {
+        GitChangeInspection(
+          target: $0, directory: repository.workingTreeURL,
+          cache: worktreeID == nil ? squashMatches : nil)
+      } : nil
+    let includeComparisonDetails = inspectChanges && worktreeID == nil && includeStatus
     let fields = String(decoding: data, as: UTF8.self)
       .components(separatedBy: "\0")
     var worktrees: [GitWorktree] = []
@@ -466,6 +480,7 @@ public struct GitWorkspace: Sendable {
           let isMain = isFirstWorktree
           isFirstWorktree = false
           if worktreeID == nil || worktreeURL == worktreeID {
+            try Task.checkCancellation()
             let pathExists = FileManager.default.fileExists(atPath: worktreeURL.path)
             let gitFileExists = FileManager.default.fileExists(
               atPath: worktreeURL.appending(path: ".git").path
@@ -476,10 +491,27 @@ public struct GitWorkspace: Sendable {
               status = nil
             } else {
               let statusOutput = try GitCommandRunner().runData(
-                ["status", "--porcelain=v2", "--branch", "-z"],
+                ["--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z"],
                 in: worktreeURL
               )
               status = parseStatus(statusOutput)
+            }
+            let eligible = !isMain && !isPrunable && !isLocked && status?.isClean == true
+            var mergeEvidence: WorktreeMergeEvidence?
+            if let cleanupTarget, !isPrunable, eligible || includeComparisonDetails {
+              do {
+                _ = try GitCommandRunner().runData(
+                  ["merge-base", "--is-ancestor", head, cleanupTarget.commit],
+                  in: repository.workingTreeURL
+                )
+                mergeEvidence = .ancestor(target: cleanupTarget.name)
+              } catch let error as GitCommandError where error.terminationStatus == 1 {
+                if let commit = inspection?.squashMatch(for: head) {
+                  mergeEvidence = .matchingChanges(target: cleanupTarget.name, commit: commit)
+                }
+              } catch  where !eligible {
+                // An unavailable commit can still have useful worktree status.
+              }
             }
             worktrees.append(
               GitWorktree(
@@ -502,10 +534,14 @@ public struct GitWorkspace: Sendable {
                   isPrunable: isPrunable,
                   prunableReason: prunableReason,
                   status: status,
-                  target: cleanupTarget,
+                  target: cleanupTarget?.name,
+                  mergeEvidence: mergeEvidence,
                   repository: repository
                 ),
-                commitDate: commitDates[head]
+                commitDate: commitDates[head],
+                mergeEvidence: mergeEvidence,
+                localChanges: includeComparisonDetails && status?.isClean == false
+                  ? inspection?.compareLocalChanges(in: worktreeURL) : nil
               )
             )
           }
@@ -548,7 +584,7 @@ public struct GitWorkspace: Sendable {
   private func cleanupTarget(
     in repository: GitRepository,
     using runner: GitCommandRunner
-  ) throws -> String? {
+  ) throws -> CleanupTarget? {
     do {
       let targetRef = try runner.run(
         ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
@@ -557,15 +593,11 @@ public struct GitWorkspace: Sendable {
       guard targetRef.hasPrefix("refs/remotes/origin/"),
         targetRef != "refs/remotes/origin/HEAD"
       else { return nil }
-      let target = try runner.run(
-        ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+      let commit = try runner.run(
+        ["rev-parse", "--verify", "--quiet", "\(targetRef)^{commit}"],
         in: repository.workingTreeURL
       )
-      _ = try runner.runData(
-        ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}"],
-        in: repository.workingTreeURL
-      )
-      return target
+      return CleanupTarget(name: String(targetRef.dropFirst("refs/remotes/".count)), commit: commit)
     } catch let error as GitCommandError where error.terminationStatus == 1 {
       return nil
     }
@@ -581,6 +613,7 @@ public struct GitWorkspace: Sendable {
     prunableReason: String?,
     status: WorktreeStatus?,
     target: String?,
+    mergeEvidence: WorktreeMergeEvidence?,
     repository: GitRepository
   ) throws -> CleanupRecommendation {
     if isMain {
@@ -605,30 +638,31 @@ public struct GitWorkspace: Sendable {
       return .needsReview(reason: .cleanupTargetUnavailable)
     }
 
-    do {
-      _ = try GitCommandRunner().runData(
-        ["merge-base", "--is-ancestor", head, target],
+    if case .ancestor = mergeEvidence {
+      return .cleanable(target: target)
+    }
+    let preservingBranch: String
+    if let branch {
+      preservingBranch = branch
+    } else {
+      preservingBranch = try GitCommandRunner().run(
+        [
+          "for-each-ref", "--contains=\(head)", "--format=%(refname:lstrip=2)",
+          "--sort=refname", "--count=1", "refs/heads/",
+        ],
         in: repository.workingTreeURL
       )
-      return .cleanable(target: target)
-    } catch let error as GitCommandError where error.terminationStatus == 1 {
-      let preservingBranch: String
-      if let branch {
-        preservingBranch = branch
-      } else {
-        preservingBranch = try GitCommandRunner().run(
-          [
-            "for-each-ref", "--contains=\(head)", "--format=%(refname:lstrip=2)",
-            "--sort=refname", "--count=1", "refs/heads/",
-          ],
-          in: repository.workingTreeURL
-        )
-      }
-      if preservingBranch.isEmpty {
-        return .needsReview(reason: .detachedHeadNotMerged(target: target))
-      }
-      return .needsReview(reason: .notMerged(target: target, preservingBranch: preservingBranch))
     }
+    if case .matchingChanges = mergeEvidence {
+      guard !preservingBranch.isEmpty else {
+        return .needsReview(reason: .detachedHeadWithoutPreservingBranch(target: target))
+      }
+      return .cleanable(target: target)
+    }
+    if preservingBranch.isEmpty {
+      return .needsReview(reason: .detachedHeadNotMerged(target: target))
+    }
+    return .needsReview(reason: .notMerged(target: target, preservingBranch: preservingBranch))
   }
 
   private func parseStatus(_ data: Data) -> WorktreeStatus {
@@ -710,7 +744,7 @@ extension GitWorkspaceError: LocalizedError {
   }
 }
 
-private struct GitCommandRunner {
+struct GitCommandRunner {
   func runNetwork(_ arguments: [String], in directory: URL) async throws -> String {
     let command = NetworkGitCommand(arguments: arguments, directory: directory)
     return try await withTaskCancellationHandler {
@@ -726,8 +760,14 @@ private struct GitCommandRunner {
       .trimmingCharacters(in: .newlines)
   }
 
-  func runData(_ arguments: [String], in directory: URL) throws -> Data {
+  func runData(
+    _ arguments: [String], in directory: URL, deadline: DispatchTime? = nil
+  ) throws -> Data {
+    if let deadline, DispatchTime.now() >= deadline {
+      throw CocoaError(.userCancelled)
+    }
     let process = Process()
+    let didExit = DispatchSemaphore(value: 0)
     let outputPipe = Pipe()
     let errorPipe = Pipe()
 
@@ -736,11 +776,27 @@ private struct GitCommandRunner {
     process.currentDirectoryURL = directory
     process.standardOutput = outputPipe
     process.standardError = errorPipe
+    process.terminationHandler = { _ in didExit.signal() }
+    if deadline != nil {
+      process.environment = ProcessInfo.processInfo.environment.merging([
+        "GIT_NO_LAZY_FETCH": "1"
+      ]) { _, value in value }
+    }
 
     try process.run()
+    let timer = deadline.map { deadline in
+      let timer = DispatchSource.makeTimerSource()
+      timer.schedule(deadline: deadline)
+      timer.setEventHandler {
+        if process.isRunning { process.terminate() }
+      }
+      timer.resume()
+      return timer
+    }
+    defer { timer?.cancel() }
     let output = outputPipe.fileHandleForReading.readDataToEndOfFile()
     let error = errorPipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    didExit.wait()
 
     guard process.terminationStatus == 0 else {
       throw GitCommandError(
@@ -755,7 +811,7 @@ private struct GitCommandRunner {
   }
 }
 
-private struct GitCommandError: LocalizedError {
+struct GitCommandError: LocalizedError {
   let arguments: [String]
   let directory: URL
   let terminationStatus: Int32

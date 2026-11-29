@@ -119,6 +119,14 @@ Unavailable commit objects produce an unknown date for the affected rows.
 Uncommitted edits do not change this timestamp. Targeted removal preflights
 do not request this display metadata.
 
+The app shows Git status first, then checks for squash merges. Worktree commit
+subjects locate candidates in recent first-parent history on the cleanup target.
+On every path changed by the worktree, both the old and new Git objects and
+file modes must match the candidate's change from its first parent. Positive
+matches are cached for the current target and worktree HEAD. A separate
+comparison summarizes staged, working-tree and untracked changes against the
+target. These local changes still block removal.
+
 The cleanup target is `refs/remotes/origin/HEAD`. After opening or refreshing a
 project with linked worktrees, the app checks `origin` in the background. It
 fetches the remote's default branch only when its tracking reference is missing
@@ -165,12 +173,12 @@ of the following:
 - Its directory still exists.
 - It is not locked.
 - It has no staged, modified, untracked, or conflicted files.
-- Its HEAD is an ancestor of the selected cleanup target.
+- Its HEAD is an ancestor of the target, or its changes match a commit on the
+  target and a local branch keeps the original commits reachable.
 - The same checks pass again immediately before removal.
 
-A user may also explicitly remove a clean linked worktree whose HEAD is not an
-ancestor of the cleanup target. This remains a "needs review" result rather than
-becoming a cleanup recommendation. The UI must name the target branch, use a
+A user may also explicitly remove a clean linked worktree whose merge is
+unconfirmed. The UI must name the target branch, use a
 stronger destructive warning, and explain that the worktree directory cannot be
 restored automatically. A local branch must preserve the commits. For a detached
 HEAD, inspection checks whether any local branch contains that commit, including

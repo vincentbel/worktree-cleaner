@@ -1168,7 +1168,8 @@ private struct WorktreeGridRow: View {
         StatusLabel(
           status: worktree.status,
           isLocked: worktree.isLocked,
-          isPrunable: worktree.isPrunable
+          isPrunable: worktree.isPrunable,
+          localChanges: worktree.localChanges
         )
       }
 
@@ -1196,7 +1197,7 @@ private struct WorktreeGridRow: View {
       }
 
       GridCell(width: WorktreeGridMetrics.recommendationWidth) {
-        RecommendationLabel(recommendation: worktree.cleanupRecommendation)
+        RecommendationLabel(worktree: worktree)
       }
 
       GridCell(width: WorktreeGridMetrics.pathWidth) {
@@ -1400,6 +1401,7 @@ private struct StatusLabel: View {
   let status: WorktreeStatus?
   let isLocked: Bool
   let isPrunable: Bool
+  let localChanges: LocalChangesComparison?
 
   var body: some View {
     if isPrunable {
@@ -1414,6 +1416,7 @@ private struct StatusLabel: View {
     } else if status != nil {
       Label(summary, systemImage: "exclamationmark.triangle.fill")
         .foregroundStyle(.orange)
+        .help(comparisonHelp)
     }
   }
 
@@ -1426,10 +1429,17 @@ private struct StatusLabel: View {
       + status.conflictedFileCount
     return L10n.plural("status.change_count", count: count)
   }
+
+  private var comparisonHelp: String {
+    guard let localChanges else { return summary }
+    return L10n.format(
+      "status.compared_to_target", localChanges.target, localChanges.matchingFileCount,
+      localChanges.differingFileCount, localChanges.unverifiedFileCount)
+  }
 }
 
 private struct RecommendationLabel: View {
-  let recommendation: CleanupRecommendation
+  let worktree: GitWorktree
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -1450,7 +1460,7 @@ private struct RecommendationLabel: View {
   }
 
   private var presentation: RecommendationPresentation {
-    switch recommendation {
+    switch worktree.cleanupRecommendation {
     case .protectedMainWorktree:
       RecommendationPresentation(
         title: L10n.string("recommendation.keep_main"),
@@ -1465,11 +1475,18 @@ private struct RecommendationLabel: View {
     case .cleanable(let target):
       RecommendationPresentation(
         title: L10n.format("recommendation.cleanable", target),
-        detail: L10n.string("recommendation.cleanable.detail"),
+        detail: mergeDetail,
         systemImage: "trash.circle.fill",
         tint: .green
       )
     }
+  }
+
+  private var mergeDetail: String {
+    if case .matchingChanges(_, let commit) = worktree.mergeEvidence {
+      return L10n.format("recommendation.matching_changes.detail", String(commit.prefix(8)))
+    }
+    return L10n.string("recommendation.cleanable.detail")
   }
 
   private func blockedPresentation(_ reasons: [CleanupBlocker]) -> RecommendationPresentation {
@@ -1495,7 +1512,9 @@ private struct RecommendationLabel: View {
     }
     if reasons.contains(.uncommittedChanges) {
       return RecommendationPresentation(
-        title: L10n.string("recommendation.uncommitted"),
+        title: worktree.mergeEvidence.map {
+          L10n.format("recommendation.merged_with_changes", $0.target)
+        } ?? L10n.string("recommendation.uncommitted"),
         detail: L10n.string("recommendation.uncommitted.detail"),
         systemImage: "xmark.octagon.fill",
         tint: .red
@@ -1537,6 +1556,13 @@ private struct RecommendationLabel: View {
     case .detachedHeadNotMerged(let target):
       RecommendationPresentation(
         title: L10n.format("recommendation.detached_not_merged", target),
+        detail: L10n.string("recommendation.detached_not_merged.detail"),
+        systemImage: "xmark.octagon.fill",
+        tint: .red
+      )
+    case .detachedHeadWithoutPreservingBranch(let target):
+      RecommendationPresentation(
+        title: L10n.format("recommendation.merged_detached", target),
         detail: L10n.string("recommendation.detached_not_merged.detail"),
         systemImage: "xmark.octagon.fill",
         tint: .red

@@ -46,7 +46,7 @@
 "error.directory_overlap" = "这个目录与已有扫描目录存在包含关系：%@";
 
 "removal.confirm.title" = "清理这个 Worktree？";
-"removal.unmerged.title" = "这个 Worktree 尚未合入主分支（%@）";
+"removal.unmerged.title" = "未确认这个 Worktree 已合入 %@";
 "removal.unmerged.button" = "仍然清理";
 "removal.permanent.button" = "清理 Worktree";
 "removal.unmerged.message" = "清理只会删除 Worktree 目录。已提交代码保存在本地分支“%@”中，该分支会保留。\n\n目录：%@";
@@ -83,7 +83,7 @@
 "action.delete" = "清理";
 "action.batch_cleanup" = "清理所选…";
 "action.batch_cleanup.help" = "清理选中的 worktree 目录或残留记录，不会删除 Git 分支";
-"action.delete.unmerged_help" = "清理这个尚未合入主分支的 Worktree；分支和已提交代码会保留";
+"action.delete.unmerged_help" = "清理这个未确认合入的 Worktree，分支和已提交代码会保留";
 "action.delete.help" = "清理这个 Worktree 目录，不会删除 Git 分支";
 "action.prune_registration" = "清理残留记录";
 "action.prune_registration.help" = "清理失效的 Git Worktree 记录，不会删除分支或现存文件";
@@ -100,7 +100,7 @@
 "batch.confirm.breakdown.title" = "所选 Worktree";
 "batch.confirm.breakdown.merged" = "已合入主分支";
 "batch.confirm.breakdown.merged.detail" = "代码已经保存在主分支中";
-"batch.confirm.breakdown.unmerged" = "尚未合入主分支";
+"batch.confirm.breakdown.unmerged" = "未确认合入";
 "batch.confirm.breakdown.unmerged.detail" = "保存这些提交的本地分支都会保留";
 "batch.confirm.breakdown.registrations" = "残留记录";
 "batch.confirm.breakdown.registrations.detail" = "仅清理选中的记录，分支和现存文件都会保留";
@@ -125,18 +125,22 @@
 "recommendation.missing_path_locked.detail" = "请先解除锁定再清理";
 "recommendation.uncommitted" = "暂时不能清理";
 "recommendation.uncommitted.detail" = "未提交修改在删除目录后无法通过 Git 恢复";
+"recommendation.merged_with_changes" = "已合入 %@，仍有本地改动";
+"status.compared_to_target" = "与 %1$@ 比较\n%2$ld 个文件一致 · %3$ld 个有差异 · %4$ld 个待确认";
 "recommendation.locked" = "暂时不能清理";
 "recommendation.locked.detail" = "这个 Worktree 已锁定，请先解除锁定";
 "recommendation.locked_reason" = "这个 Worktree 已锁定：%@";
 "recommendation.blocked" = "暂时不能清理";
 "recommendation.cleanup_target_unavailable" = "暂时不能清理";
 "recommendation.cleanup_target_unavailable.detail" = "没有找到主分支，无法判断代码是否已经合入";
-"recommendation.not_merged" = "尚未合入主分支（%@）";
+"recommendation.not_merged" = "未确认合入 %@";
 "recommendation.not_merged.detail" = "可以清理；提交保存在本地分支 %@";
-"recommendation.detached_not_merged" = "未合入主分支（%@），也没有本地分支保存提交";
+"recommendation.detached_not_merged" = "未确认合入 %@";
 "recommendation.detached_not_merged.detail" = "请先创建分支，否则清理后提交可能难以找回";
+"recommendation.merged_detached" = "已合入 %@，需创建分支保存原提交";
 "recommendation.cleanable" = "已合入主分支（%@），可以清理";
 "recommendation.cleanable.detail" = "代码已经保存在主分支中";
+"recommendation.matching_changes.detail" = "改动与提交 %@ 一致";
 
 "open_target.finder" = "访达";
 "open_target.terminal" = "终端";
