@@ -8,11 +8,15 @@ readonly demo_root="${WORKTREE_DEMO_ROOT:-/tmp/worktree-cleaner-demo}"
 readonly demo_language="${WORKTREE_DEMO_LANGUAGE:-en}"
 readonly demo_scenario="${WORKTREE_DEMO_SCENARIO:-cleanup}"
 readonly demo_marker="$demo_root/.generated-by-worktree-cleaner"
-readonly derived_data="/tmp/worktree-cleaner-demo-derived"
+if [[ "$demo_scenario" == "diff-review" ]]; then
+  readonly derived_data="/tmp/worktree-cleaner-review-derived"
+else
+  readonly derived_data="/tmp/worktree-cleaner-demo-derived"
+fi
 readonly app_path="$derived_data/Build/Products/Debug/WorktreeCleaner.app"
 
 case "$demo_scenario" in
-  cleanup|locations|disk-usage|decision) ;;
+  cleanup|locations|disk-usage|decision|diff-review) ;;
   *) echo "Unknown demo scenario: $demo_scenario" >&2; exit 1 ;;
 esac
 
@@ -170,6 +174,46 @@ elif [[ "$demo_scenario" == "decision" ]]; then
     "$demo_root/aurora-in-progress" \
     "Sources/InProgress.swift" \
     "struct InProgress { let finished = false }"
+elif [[ "$demo_scenario" == "diff-review" ]]; then
+  readonly demo_scan_root="$demo_root"
+  create_repository "aurora-editor"
+  aurora="$demo_root/aurora-editor"
+  lockfile_path="pnpm-lock.yaml"
+  catalog_path="apps/workbench/templates/catalog.json"
+  preview_config="apps/workbench/config/preview.json"
+  lockfile_contents=$'lockfileVersion: 9\n\nimporters:\n  .:\n    dependencies:\n      preview-kit:\n        specifier: 1.5.0\n        version: 1.5.0\n\npackages:'
+  for package in adapter assets catalog clipboard commands config editor icons layout markdown parser preferences preview resources routing search storage theme tokens viewer; do
+    lockfile_contents+=$'\n'"  $package@1.0.0: {}"
+  done
+  lockfile_contents+=$'\n  preview-kit@1.5.0:\n    resolution: {integrity: demo-stable}\n'
+  catalog_contents=$'{\n  "packageName": "@aurora/site-templates",\n  "version": "0.1.32",\n  "source": "aurora/site-templates#v0.1.32",\n  "templates": ["song-start", "video-start"]\n}'
+  commit_demo_file "$aurora" "$lockfile_path" "$lockfile_contents" "Install preview packages"
+  commit_demo_file "$aurora" "$catalog_path" "$catalog_contents" "Register the template catalog"
+  commit_demo_file "$aurora" "$preview_config" '{"defaultMode": "image"}' "Configure the preview"
+
+  local_review="$demo_root/aurora-lockfile"
+  git_quiet -C "$aurora" worktree add -b "fix/lockfile" "$local_review"
+  commit_demo_file "$local_review" "apps/workbench/config/rendering.json" \
+    '{"timeoutSeconds": 30}' "Set the preview render timeout"
+  git_quiet -C "$aurora" merge --squash fix/lockfile
+  git_quiet -C "$aurora" commit -m "Set the preview render timeout (#43)"
+  write_demo_file "$local_review" "$lockfile_path" "${lockfile_contents//1.5.0/1.6.0}"
+  write_demo_file "$local_review" "Sources/App.swift" "struct DemoApp { let isReady = true; let previewEnabled = true }"
+  git_quiet -C "$local_review" add "Sources/App.swift"
+  write_demo_file "$local_review" "Sources/App.swift" 'struct DemoApp { let isReady = true; let previewEnabled = true; let theme = "system" }'
+  write_demo_file "$local_review" "$preview_config" '{"defaultMode": "video"}'
+  write_demo_file "$local_review" "apps/workbench/notes/preview-check.md" $'# Preview check\n\nVerify that the template opens with the new preview package.'
+
+  for version in 0.1.33 0.1.34; do
+    template_review="$demo_root/aurora-template-$version"
+    git_quiet -C "$aurora" worktree add -b "chore/template-$version" "$template_review"
+    commit_demo_file "$template_review" "$catalog_path" "${catalog_contents//0.1.32/$version}" \
+      "Enable video template $version"
+  done
+  git_quiet -C "$aurora" merge --squash chore/template-0.1.34
+  git_quiet -C "$aurora" commit -m "Enable video template 0.1.34 (#42)"
+  commit_demo_file "$aurora" "$lockfile_path" "${lockfile_contents//1.5.0/1.7.0}" "Upgrade preview dependencies"
+  git_quiet -C "$aurora" push origin main
 else
   readonly demo_scan_root="$demo_root"
   create_repository "aurora-editor"
@@ -252,6 +296,11 @@ else
     status=none
 fi
 
+demo_bundle_identifier=dev.worktreecleaner.app
+if [[ "$demo_scenario" == "diff-review" ]]; then
+  demo_bundle_identifier=dev.worktreecleaner.review-prototype
+fi
+
 xcodebuild \
   -quiet \
   -project "$repository_root/WorktreeCleaner.xcodeproj" \
@@ -259,8 +308,13 @@ xcodebuild \
   -configuration Debug \
   -derivedDataPath "$derived_data" \
   CODE_SIGNING_ALLOWED=NO \
+  PRODUCT_BUNDLE_IDENTIFIER="$demo_bundle_identifier" \
   build
 
-open -n "$app_path" --args -AppleLanguages "($demo_language)" --demo-directory "$demo_scan_root"
+demo_arguments=(-AppleLanguages "($demo_language)" --demo-directory "$demo_scan_root")
+if [[ "$demo_scenario" == "diff-review" ]]; then
+  demo_arguments+=(--demo-review)
+fi
+open -n "$app_path" --args "${demo_arguments[@]}"
 
 echo "Demo app opened with data from $demo_scan_root"

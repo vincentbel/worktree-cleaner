@@ -657,7 +657,7 @@
           {
             "id": "index",
             "text": {
-              "en": "04  /  CLEANUP DECISIONS"
+              "en": "04  /  CLEANUP GUIDANCE"
             },
             "transform": {
               "x": 1980,
@@ -674,7 +674,7 @@
           {
             "id": "headline-line1",
             "text": {
-              "en": "Review before"
+              "en": "See what"
             },
             "transform": {
               "x": 120,
@@ -683,7 +683,7 @@
               "height": 260,
               "zIndex": 6
             },
-            "fontSize": 128,
+            "fontSize": 140,
             "fontWeight": 600,
             "color": "#192A43",
             "align": "left"
@@ -691,7 +691,7 @@
           {
             "id": "headline-line2",
             "text": {
-              "en": "you delete"
+              "en": "you can remove"
             },
             "transform": {
               "x": 120,
@@ -700,7 +700,7 @@
               "height": 270,
               "zIndex": 6
             },
-            "fontSize": 156,
+            "fontSize": 113,
             "fontWeight": 600,
             "color": "#155CCD",
             "align": "left"
@@ -708,7 +708,7 @@
           {
             "id": "subtitle",
             "text": {
-              "en": "Check merge status and\nuncommitted changes\nbefore cleanup."
+              "en": "Clear recommendations for\nwhat to remove, review,\nor keep."
             },
             "transform": {
               "x": 128,
@@ -717,7 +717,7 @@
               "height": 180,
               "zIndex": 6
             },
-            "fontSize": 44,
+            "fontSize": 40,
             "fontWeight": 400,
             "color": "#59677D",
             "align": "left"
@@ -808,7 +808,7 @@
               "en": "in bulk"
             },
             "transform": {
-              "x": 880,
+              "x": 1000,
               "y": 238,
               "width": 1590,
               "height": 270,
@@ -955,6 +955,232 @@
           {
             "id": "composition",
             "src": "/screenshots/worktree-cleaner-en/06-agent-projects.svg",
+            "transform": {
+              "x": 0,
+              "y": 0,
+              "width": 2880,
+              "height": 1800,
+              "zIndex": 5
+            },
+            "fit": "contain"
+          }
+        ]
+      },
+      {
+        "id": "07-squash-merges",
+        "layout": "no-device",
+        "label": {
+          "en": ""
+        },
+        "headline": {
+          "en": ""
+        },
+        "screenshot": "/screenshots/worktree-cleaner-en/captures/04-cleanup-decision.jpg",
+        "backgroundColor": "#F6F7FA",
+        "textElements": [
+          {
+            "id": "brand",
+            "text": {
+              "en": "WORKTREE CLEANER"
+            },
+            "transform": {
+              "x": 175,
+              "y": 66,
+              "width": 730,
+              "height": 90,
+              "zIndex": 6
+            },
+            "fontSize": 34,
+            "fontWeight": 500,
+            "color": "#3D4D64",
+            "align": "left"
+          },
+          {
+            "id": "index",
+            "text": {
+              "en": "07  /  SQUASH MERGES"
+            },
+            "transform": {
+              "x": 1980,
+              "y": 66,
+              "width": 740,
+              "height": 90,
+              "zIndex": 6
+            },
+            "fontSize": 32,
+            "fontWeight": 400,
+            "color": "#59677D",
+            "align": "right"
+          },
+          {
+            "id": "headline-line1",
+            "text": {
+              "en": "Recognize"
+            },
+            "transform": {
+              "x": 120,
+              "y": 238,
+              "width": 890,
+              "height": 270,
+              "zIndex": 6
+            },
+            "fontSize": 154,
+            "fontWeight": 600,
+            "color": "#192A43",
+            "align": "left"
+          },
+          {
+            "id": "headline-line2",
+            "text": {
+              "en": "squash merges"
+            },
+            "transform": {
+              "x": 1000,
+              "y": 238,
+              "width": 1720,
+              "height": 270,
+              "zIndex": 6
+            },
+            "fontSize": 154,
+            "fontWeight": 600,
+            "color": "#155CCD",
+            "align": "left"
+          },
+          {
+            "id": "subtitle",
+            "text": {
+              "en": "Two commits can land as one. The app verifies the file changes."
+            },
+            "transform": {
+              "x": 128,
+              "y": 522,
+              "width": 2410,
+              "height": 110,
+              "zIndex": 6
+            },
+            "fontSize": 46,
+            "fontWeight": 400,
+            "color": "#59677D",
+            "align": "left"
+          }
+        ],
+        "imageElements": [
+          {
+            "id": "composition",
+            "src": "/screenshots/worktree-cleaner-en/07-squash-merges.svg",
+            "transform": {
+              "x": 0,
+              "y": 0,
+              "width": 2880,
+              "height": 1800,
+              "zIndex": 5
+            },
+            "fit": "contain"
+          }
+        ]
+      },
+      {
+        "id": "08-review-changes",
+        "layout": "no-device",
+        "label": {
+          "en": ""
+        },
+        "headline": {
+          "en": ""
+        },
+        "screenshot": "/screenshots/worktree-cleaner-en/captures/08-change-review.jpg",
+        "backgroundColor": "#F6F7FA",
+        "textElements": [
+          {
+            "id": "brand",
+            "text": {
+              "en": "WORKTREE CLEANER"
+            },
+            "transform": {
+              "x": 175,
+              "y": 66,
+              "width": 730,
+              "height": 90,
+              "zIndex": 6
+            },
+            "fontSize": 34,
+            "fontWeight": 500,
+            "color": "#3D4D64",
+            "align": "left"
+          },
+          {
+            "id": "index",
+            "text": {
+              "en": "08  /  CHANGE REVIEW"
+            },
+            "transform": {
+              "x": 1980,
+              "y": 66,
+              "width": 740,
+              "height": 90,
+              "zIndex": 6
+            },
+            "fontSize": 32,
+            "fontWeight": 400,
+            "color": "#59677D",
+            "align": "right"
+          },
+          {
+            "id": "headline-line1",
+            "text": {
+              "en": "Review"
+            },
+            "transform": {
+              "x": 120,
+              "y": 238,
+              "width": 890,
+              "height": 270,
+              "zIndex": 6
+            },
+            "fontSize": 174,
+            "fontWeight": 600,
+            "color": "#192A43",
+            "align": "left"
+          },
+          {
+            "id": "headline-line2",
+            "text": {
+              "en": "and discard changes"
+            },
+            "transform": {
+              "x": 800,
+              "y": 238,
+              "width": 1920,
+              "height": 270,
+              "zIndex": 6
+            },
+            "fontSize": 174,
+            "fontWeight": 600,
+            "color": "#155CCD",
+            "align": "left"
+          },
+          {
+            "id": "subtitle",
+            "text": {
+              "en": "Inspect file diffs and discard unwanted changes with confirmation."
+            },
+            "transform": {
+              "x": 128,
+              "y": 522,
+              "width": 2410,
+              "height": 110,
+              "zIndex": 6
+            },
+            "fontSize": 46,
+            "fontWeight": 400,
+            "color": "#59677D",
+            "align": "left"
+          }
+        ],
+        "imageElements": [
+          {
+            "id": "composition",
+            "src": "/screenshots/worktree-cleaner-en/08-review-changes.svg",
             "transform": {
               "x": 0,
               "y": 0,

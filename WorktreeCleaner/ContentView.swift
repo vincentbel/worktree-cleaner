@@ -11,8 +11,142 @@ struct ContentView: View {
   @State private var pendingRemoval: GitWorktree?
   @State private var pendingBatchRemoval: BatchRemovalRequest?
   @State private var pendingPrune: GitWorktree?
+  @State private var diffReview: DiffReviewPresentation?
+  #if DEBUG
+    @State private var didOpenReviewDemo = false
+  #endif
 
   var body: some View {
+    ZStack(alignment: .trailing) {
+      workspace
+      if let diffReview {
+        DiffReviewOverlay(
+          presentation: diffReview,
+          onChanges: {
+            await model.loadSelectedRepository(synchronizeRemote: false)
+          }
+        ) {
+          withAnimation(.easeInOut(duration: 0.2)) { self.diffReview = nil }
+        }
+        .id(diffReview.id)
+        .ignoresSafeArea(.container, edges: .top)
+      }
+    }
+    .toolbar(isReviewPresented ? .hidden : .automatic, for: .windowToolbar)
+    #if DEBUG
+      .onChange(of: model.snapshot?.worktrees, initial: true) { _, worktrees in
+        guard ProcessInfo.processInfo.arguments.contains("--demo-review"), !didOpenReviewDemo,
+          let worktree = worktrees?.first(where: { !$0.isMain && $0.status?.isClean == false })
+        else { return }
+        didOpenReviewDemo = true
+        diffReview = DiffReviewPresentation(worktree: worktree, mode: .comparison)
+      }
+    #endif
+    .fileImporter(
+      isPresented: $isChoosingDirectory,
+      allowedContentTypes: [.folder],
+      allowsMultipleSelection: false
+    ) { result in
+      guard case .success(let urls) = result, let url = urls.first else {
+        if case .failure(let error) = result {
+          model.errorMessage = error.localizedDescription
+        }
+        return
+      }
+      Task { await model.addDirectory(url) }
+    }
+    .sheet(item: $pendingBatchRemoval) { request in
+      BatchRemovalConfirmationSheet(request: request) {
+        pendingBatchRemoval = nil
+        Task { await model.removeAll(request.worktrees) }
+      }
+    }
+    .sheet(
+      item: Binding(
+        get: { model.batchRemovalResult },
+        set: { model.batchRemovalResult = $0 }
+      )
+    ) { result in
+      BatchRemovalResultSheet(result: result)
+    }
+    .alert(
+      L10n.string("alert.operation_failed"),
+      isPresented: Binding(
+        get: { model.errorMessage != nil },
+        set: { if !$0 { model.errorMessage = nil } }
+      )
+    ) {
+      Button(L10n.string("common.ok"), role: .cancel) {}
+    } message: {
+      Text(model.errorMessage ?? L10n.string("error.unknown"))
+    }
+    .alert(
+      L10n.string("alert.operation_completed"),
+      isPresented: Binding(
+        get: { model.successMessage != nil },
+        set: { if !$0 { model.successMessage = nil } }
+      )
+    ) {
+      Button(L10n.string("common.ok"), role: .cancel) {}
+    } message: {
+      Text(model.successMessage ?? L10n.string("success.operation_completed"))
+    }
+    .alert(
+      removalTitle,
+      isPresented: Binding(
+        get: { pendingRemoval != nil },
+        set: { if !$0 { pendingRemoval = nil } }
+      ),
+      presenting: pendingRemoval
+    ) { worktree in
+      Button(removalButtonTitle(for: worktree), role: .destructive) {
+        pendingRemoval = nil
+        Task { await model.remove(worktree) }
+      }
+      Button(L10n.string("common.cancel"), role: .cancel) {
+        pendingRemoval = nil
+      }
+    } message: { worktree in
+      Text(removalMessage(for: worktree))
+    }
+    .alert(
+      L10n.string("prune.confirm.title"),
+      isPresented: Binding(
+        get: { pendingPrune != nil },
+        set: { if !$0 { pendingPrune = nil } }
+      ),
+      presenting: pendingPrune
+    ) { worktree in
+      Button(L10n.string("prune.confirm.button")) {
+        pendingPrune = nil
+        Task { await model.prune(worktree) }
+      }
+      Button(L10n.string("common.cancel"), role: .cancel) {
+        pendingPrune = nil
+      }
+    } message: { worktree in
+      Text(L10n.format("prune.confirm.message", worktree.path.path))
+    }
+    .task {
+      await model.restoreSelectedDirectory()
+    }
+    .overlay(alignment: .bottom) {
+      if let transientMessage = model.transientMessage {
+        Label(transientMessage, systemImage: "checkmark.circle.fill")
+          .font(.callout)
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .background(.regularMaterial, in: Capsule())
+          .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+          .padding(.bottom, 18)
+          .allowsHitTesting(false)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+    }
+    .animation(.easeOut(duration: 0.18), value: model.transientMessage)
+  }
+
+  private var workspace: some View {
     NavigationSplitView {
       VStack(spacing: 0) {
         HStack(spacing: 8) {
@@ -149,10 +283,14 @@ struct ContentView: View {
           .background(.bar)
         }
       }
+      .allowsHitTesting(!isReviewPresented)
+      .accessibilityHidden(isReviewPresented)
       .navigationTitle(L10n.string("sidebar.title"))
       .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
     } detail: {
       detail
+        .allowsHitTesting(!isReviewPresented)
+        .accessibilityHidden(isReviewPresented)
     }
     .toolbar {
       ToolbarItemGroup {
@@ -169,115 +307,13 @@ struct ContentView: View {
           }
           .frame(width: 20, height: 20)
         }
-        .disabled(model.selectedRepositoryID == nil || model.isLoadingSnapshot)
+        .disabled(model.selectedRepositoryID == nil || model.isLoadingSnapshot || isReviewPresented)
         .help(L10n.string("toolbar.refresh_selected_project"))
         .accessibilityLabel(
           L10n.string(model.isLoadingSnapshot ? "detail.loading_git_status" : "toolbar.refresh")
         )
       }
     }
-    .fileImporter(
-      isPresented: $isChoosingDirectory,
-      allowedContentTypes: [.folder],
-      allowsMultipleSelection: false
-    ) { result in
-      guard case .success(let urls) = result, let url = urls.first else {
-        if case .failure(let error) = result {
-          model.errorMessage = error.localizedDescription
-        }
-        return
-      }
-      Task { await model.addDirectory(url) }
-    }
-    .sheet(item: $pendingBatchRemoval) { request in
-      BatchRemovalConfirmationSheet(request: request) {
-        pendingBatchRemoval = nil
-        Task { await model.removeAll(request.worktrees) }
-      }
-    }
-    .sheet(
-      item: Binding(
-        get: { model.batchRemovalResult },
-        set: { model.batchRemovalResult = $0 }
-      )
-    ) { result in
-      BatchRemovalResultSheet(result: result)
-    }
-    .alert(
-      L10n.string("alert.operation_failed"),
-      isPresented: Binding(
-        get: { model.errorMessage != nil },
-        set: { if !$0 { model.errorMessage = nil } }
-      )
-    ) {
-      Button(L10n.string("common.ok"), role: .cancel) {}
-    } message: {
-      Text(model.errorMessage ?? L10n.string("error.unknown"))
-    }
-    .alert(
-      L10n.string("alert.operation_completed"),
-      isPresented: Binding(
-        get: { model.successMessage != nil },
-        set: { if !$0 { model.successMessage = nil } }
-      )
-    ) {
-      Button(L10n.string("common.ok"), role: .cancel) {}
-    } message: {
-      Text(model.successMessage ?? L10n.string("success.operation_completed"))
-    }
-    .alert(
-      removalTitle,
-      isPresented: Binding(
-        get: { pendingRemoval != nil },
-        set: { if !$0 { pendingRemoval = nil } }
-      ),
-      presenting: pendingRemoval
-    ) { worktree in
-      Button(removalButtonTitle(for: worktree), role: .destructive) {
-        pendingRemoval = nil
-        Task { await model.remove(worktree) }
-      }
-      Button(L10n.string("common.cancel"), role: .cancel) {
-        pendingRemoval = nil
-      }
-    } message: { worktree in
-      Text(removalMessage(for: worktree))
-    }
-    .alert(
-      L10n.string("prune.confirm.title"),
-      isPresented: Binding(
-        get: { pendingPrune != nil },
-        set: { if !$0 { pendingPrune = nil } }
-      ),
-      presenting: pendingPrune
-    ) { worktree in
-      Button(L10n.string("prune.confirm.button")) {
-        pendingPrune = nil
-        Task { await model.prune(worktree) }
-      }
-      Button(L10n.string("common.cancel"), role: .cancel) {
-        pendingPrune = nil
-      }
-    } message: { worktree in
-      Text(L10n.format("prune.confirm.message", worktree.path.path))
-    }
-    .task {
-      await model.restoreSelectedDirectory()
-    }
-    .overlay(alignment: .bottom) {
-      if let transientMessage = model.transientMessage {
-        Label(transientMessage, systemImage: "checkmark.circle.fill")
-          .font(.callout)
-          .padding(.horizontal, 14)
-          .padding(.vertical, 8)
-          .background(.regularMaterial, in: Capsule())
-          .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-          .padding(.bottom, 18)
-          .allowsHitTesting(false)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      }
-    }
-    .animation(.easeOut(duration: 0.18), value: model.transientMessage)
   }
 
   private var repositoriesWithLinkedWorktrees: [GitRepository] {
@@ -351,7 +387,8 @@ struct ContentView: View {
                 && model.agentProjectAssociations[$0.id]?.isEmpty == false
             })
         },
-        onPrune: { pendingPrune = $0 }
+        onPrune: { pendingPrune = $0 },
+        onReview: reviewWorktree
       )
     } else if model.isScanning || model.isLoadingSnapshot {
       ProgressView(L10n.string("detail.loading_git_status"))
@@ -360,6 +397,14 @@ struct ContentView: View {
         L10n.string("detail.select_project"),
         systemImage: "point.3.connected.trianglepath.dotted"
       )
+    }
+  }
+
+  private var isReviewPresented: Bool { diffReview != nil }
+
+  private func reviewWorktree(_ worktree: GitWorktree, mode: DiffReviewMode) {
+    withAnimation(.easeInOut(duration: 0.2)) {
+      diffReview = DiffReviewPresentation(worktree: worktree, mode: mode)
     }
   }
 
@@ -717,10 +762,10 @@ private struct WorktreeTable: View {
   let onRemove: (GitWorktree) -> Void
   let onBatchRemove: ([GitWorktree]) -> Void
   let onPrune: (GitWorktree) -> Void
+  let onReview: (GitWorktree, DiffReviewMode) -> Void
 
   @State private var batchSelectionState = WorktreeBatchSelection()
   @State private var sortOrder = WorktreeSortOrder()
-
   var body: some View {
     VStack(spacing: 0) {
       HStack {
@@ -841,7 +886,9 @@ private struct WorktreeTable: View {
                     allocatedBytes: worktreeAllocatedBytes[worktree.id],
                     isMeasuringDiskUsage: isMeasuringDiskUsage,
                     isSelectedForBatchRemoval: batchSelection(for: worktree),
-                    isBatchSelectionEnabled: isBatchRemovable(worktree) && !isWorktreeActionDisabled
+                    isBatchSelectionEnabled: isBatchRemovable(worktree)
+                      && !isWorktreeActionDisabled,
+                    onReviewChanges: { onReview(worktree, .workspace) }
                   )
                   .background(rowBackground(at: index))
                   .overlay(alignment: .bottom) { Divider() }
@@ -850,7 +897,7 @@ private struct WorktreeTable: View {
               .frame(width: WorktreeGridMetrics.contentWidth, alignment: .leading)
             }
             .frame(
-              width: max(0, geometry.size.width - WorktreeGridMetrics.actionWidth - 1),
+              width: max(0, geometry.size.width - actionWidth - 1),
               alignment: .leading
             )
 
@@ -862,27 +909,19 @@ private struct WorktreeTable: View {
                 .fontWeight(.medium)
                 .foregroundStyle(.secondary)
                 .frame(
-                  width: WorktreeGridMetrics.actionWidth,
+                  width: actionWidth,
                   height: WorktreeGridMetrics.headerHeight
                 )
                 .background(.bar)
 
               ForEach(Array(displayedWorktrees.enumerated()), id: \.element.id) {
                 index, worktree in
-                WorktreeActionRow(
-                  worktree: worktree,
-                  isRemoving: removingWorktreeID == worktree.id,
-                  isRemovalInProgress: isWorktreeActionDisabled,
-                  onMessage: onMessage,
-                  onError: onError,
-                  onRemove: onRemove,
-                  onPrune: onPrune
-                )
-                .background(rowBackground(at: index))
-                .overlay(alignment: .bottom) { Divider() }
+                actionRow(for: worktree)
+                  .background(rowBackground(at: index))
+                  .overlay(alignment: .bottom) { Divider() }
               }
             }
-            .frame(width: WorktreeGridMetrics.actionWidth)
+            .frame(width: actionWidth)
             .background(.background)
             .shadow(color: .black.opacity(0.08), radius: 3, x: -2)
           }
@@ -902,6 +941,21 @@ private struct WorktreeTable: View {
     .onChange(of: defaultBatchRemovalIDs) { _, currentIDs in
       batchSelectionState.updateDefaults(currentIDs)
     }
+  }
+
+  private var actionWidth: CGFloat { WorktreeGridMetrics.actionWidth }
+
+  private func actionRow(for worktree: GitWorktree) -> some View {
+    WorktreeActionRow(
+      worktree: worktree,
+      isRemoving: removingWorktreeID == worktree.id,
+      isRemovalInProgress: isWorktreeActionDisabled,
+      onReview: { onReview(worktree, .comparison) },
+      onMessage: onMessage,
+      onError: onError,
+      onRemove: onRemove,
+      onPrune: onPrune
+    )
   }
 
   private var displayedWorktrees: [GitWorktree] {
@@ -1044,12 +1098,12 @@ private enum WorktreeGridMetrics {
   static let rowHeight: CGFloat = 56
   static let selectionWidth: CGFloat = 44
   static let worktreeWidth: CGFloat = 260
-  static let statusWidth: CGFloat = 160
+  static let statusWidth: CGFloat = 180
   static let diskWidth: CGFloat = 110
   static let commitDateWidth: CGFloat = 160
   static let recommendationWidth: CGFloat = 330
   static let pathWidth: CGFloat = 420
-  static let actionWidth: CGFloat = 84
+  static let actionWidth: CGFloat = 120
   static let contentWidth =
     selectionWidth + worktreeWidth + statusWidth + diskWidth + commitDateWidth
     + recommendationWidth + pathWidth
@@ -1128,6 +1182,7 @@ private struct WorktreeGridRow: View {
   let isMeasuringDiskUsage: Bool
   @Binding var isSelectedForBatchRemoval: Bool
   let isBatchSelectionEnabled: Bool
+  let onReviewChanges: () -> Void
 
   var body: some View {
     HStack(spacing: 0) {
@@ -1165,12 +1220,23 @@ private struct WorktreeGridRow: View {
       }
 
       GridCell(width: WorktreeGridMetrics.statusWidth) {
-        StatusLabel(
-          status: worktree.status,
-          isLocked: worktree.isLocked,
-          isPrunable: worktree.isPrunable,
-          localChanges: worktree.localChanges
-        )
+        if worktree.status?.isClean == false, !worktree.isPrunable {
+          Button(action: onReviewChanges) {
+            HStack(spacing: 6) {
+              statusLabel.lineLimit(1)
+              Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.borderless)
+          .help(statusReviewHelp)
+        } else {
+          statusLabel
+        }
       }
 
       GridCell(width: WorktreeGridMetrics.diskWidth) {
@@ -1211,6 +1277,22 @@ private struct WorktreeGridRow: View {
     }
     .frame(height: WorktreeGridMetrics.rowHeight)
   }
+
+  private var statusReviewHelp: String {
+    let action = L10n.string("diff.review_workspace")
+    guard let local = worktree.localChanges else { return action }
+    return action + "\n"
+      + L10n.format(
+        "status.compared_to_target", local.target,
+        local.matchingFileCount, local.differingFileCount, local.unverifiedFileCount)
+  }
+
+  private var statusLabel: some View {
+    StatusLabel(
+      status: worktree.status, isLocked: worktree.isLocked,
+      isPrunable: worktree.isPrunable, localChanges: worktree.localChanges)
+  }
+
 }
 
 private struct GridCell<Content: View>: View {
@@ -1229,18 +1311,28 @@ private struct WorktreeActionRow: View {
   let worktree: GitWorktree
   let isRemoving: Bool
   let isRemovalInProgress: Bool
+  let onReview: () -> Void
   let onMessage: (String) -> Void
   let onError: (String) -> Void
   let onRemove: (GitWorktree) -> Void
   let onPrune: (GitWorktree) -> Void
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 12) {
+      Button(action: onReview) {
+        DiffFileIcon().foregroundStyle(.primary).frame(width: 24, height: 24)
+      }
+      .buttonStyle(.plain)
+      .help(L10n.string("diff.review"))
+      .accessibilityLabel(L10n.format("diff.review_worktree", worktree.branch ?? "Detached HEAD"))
+      .disabled(worktree.isPrunable || isRemovalInProgress)
+
       PathActionMenu(
         path: worktree.path,
         onMessage: onMessage,
         onError: onError
       )
+      .frame(width: 24, height: 24)
 
       if isRemoving {
         ProgressView()
@@ -1483,6 +1575,9 @@ private struct RecommendationLabel: View {
   }
 
   private var mergeDetail: String {
+    if let local = worktree.localChanges, local.isFullySavedOnTarget {
+      return L10n.format("diff.saved_on_target", local.target)
+    }
     if case .matchingChanges(_, let commit) = worktree.mergeEvidence {
       return L10n.format("recommendation.matching_changes.detail", String(commit.prefix(8)))
     }

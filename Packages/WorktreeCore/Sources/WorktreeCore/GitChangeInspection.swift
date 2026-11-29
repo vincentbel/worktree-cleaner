@@ -192,6 +192,13 @@ struct GitChangeInspection {
         }
       }
     }
+    if result.isFullySavedOnTarget {
+      // A forced worktree removal can also delete submodule working directories.
+      let index = try runData(["ls-files", "--stage", "-z"], in: worktree)
+      result.unverifiedFileCount += index.split(separator: 0).count {
+        $0.starts(with: Data("160000 ".utf8))
+      }
+    }
     return result
   }
 

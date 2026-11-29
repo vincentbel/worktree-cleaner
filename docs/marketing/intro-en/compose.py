@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the screenshot editor and import its exported English PNGs."""
+"""Compose English feature images and import rendered PNGs for the README."""
 
 import argparse
 import base64
@@ -16,10 +16,11 @@ ROOT = HERE.parents[2]
 OUTPUT = ROOT / 'docs/images/intro-en'
 ASSET_PATH = 'screenshots/worktree-cleaner-en'
 NAMES = ['01-repositories', '02-locations', '03-disk-usage',
-         '04-cleanup-decision', '05-batch-cleanup', '06-agent-projects']
+         '04-cleanup-decision', '05-batch-cleanup', '06-agent-projects',
+         '07-squash-merges', '08-review-changes']
 CAPTURES = ['01-repositories.jpg', '02-locations.jpg', '03-disk-usage.jpg',
             '04-cleanup-decision.jpg', '05-batch-selected.jpg',
-            '06-batch-confirmation.jpg', '07-agent-projects.jpg']
+            '06-batch-confirmation.jpg', '07-agent-projects.jpg', '08-change-review.jpg']
 
 
 def jpeg_size(data):
@@ -50,8 +51,8 @@ def capture(name):
     return 'data:image/jpeg;base64,' + base64.b64encode(data).decode(), width, height
 
 
-def text(x, y, value, size=34, color='#59677D', weight=500, anchor='start', mono=False):
-    font = 'SFMono-Regular, Menlo, monospace' if mono else 'Arial, sans-serif'
+def text(x, y, value, size=34, color='#59677D', weight=500, anchor='start', mono=False, family=None):
+    font = family or ('SFMono-Regular, Menlo, monospace' if mono else 'Arial, sans-serif')
     return (f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" '
             f'font-weight="{weight}" text-anchor="{anchor}" font-family="{font}">'
             f'{html.escape(value)}</text>')
@@ -178,11 +179,11 @@ def disk_usage(image):
 def cleanup_decision(image):
     p = [start('<clipPath id="screen"><rect x="1174" y="610" width="1502" height="907" rx="18"/></clipPath>'),
          rect(1092, 238, 1636, 1438, 48, 'url(#dark-stage)', '#314564'),
-         text(1170, 321, 'LOCAL GIT STATUS', 34, '#DAE6FA', 600),
+         text(1170, 321, 'BRANCHES KEPT · GIT STATE RECHECKED', 30, '#DAE6FA', 600),
          text(1170, 444, 'Cleanup recommendations', 64, '#F3F7FE', 600)]
-    states = [('Ready for cleanup', 'Clean · merged', '#216B4A', '#EDF6F0'),
-              ('Review first', 'Clean · unmerged', '#8A580F', '#FAF3E8'),
-              ('Keep for now', 'Uncommitted changes', '#A33541', '#FAEFF1')]
+    states = [('Ready for cleanup', 'Contents verified on main', '#216B4A', '#EDF6F0'),
+              ('Review first', 'Local branch keeps the commits', '#8A580F', '#FAF3E8'),
+              ('Keep for now', 'Unique or unverified changes', '#A33541', '#FAEFF1')]
     for i, (label, detail, color, fill) in enumerate(states):
         y, target = 1020+i*200, 879+i*255
         p += [rect(150, y, 700, 155, 20, fill),
@@ -190,9 +191,9 @@ def cleanup_decision(image):
               text(234, y+65, label, 44, color, 600), text(234, y+120, detail, 32, '#43536B'),
               f'<path d="M872 {y+78}C1004 {y+78} 990 {target} 1140 {target}M1126 {target-11}L1140 {target}L1126 {target+11}" fill="none" stroke="#91A7C8" stroke-width="2.5"/>']
     p += [window(1150, 520, 1550, 1020, 'aurora-editor · Recommendations'), '<g clip-path="url(#screen)">',
-          pixels(image, 1174, 610, 1502, 141, '1468 185 660 62'),
-          pixels(image, 1174, 751, 1502, 765, '1468 358 660 336'), '</g>',
-          text(2670, 1619, 'Make sure no agent is still using the worktree.', 30, '#D8E3F4', anchor='end'), '</svg>']
+          pixels(image, 1174, 610, 1502, 141, '1518 185 660 62'),
+          pixels(image, 1174, 751, 1502, 765, '1518 358 660 336'), '</g>',
+          text(2670, 1619, 'Main and locked worktrees stay protected.', 30, '#D8E3F4', anchor='end'), '</svg>']
     return '\n'.join(p)
 
 
@@ -207,7 +208,7 @@ def batch_cleanup(selected, confirmation):
               text(x+70, 778, label, 38, '#344B6C', 600)]
     p += [window(200, 828, 1080, 770, 'aurora-editor'), '<g clip-path="url(#selection)">',
           pixels(selected, 224, 914, 1032, 668, '0 103 914 591'), '</g>',
-          text(224, 1630, 'Uncommitted changes are protected.', 28),
+          text(224, 1630, 'Unique local changes stay protected.', 28),
           '<path d="M1310 1194H1395M1378 1177L1395 1194L1378 1211" fill="none" stroke="#8CA6CB" stroke-width="4"/>',
           rect(1430, 828, 1240, height, 64, shadow=True), '<g clip-path="url(#confirmation)">',
           pixels(confirmation, 1430, 828, 1240, height, f'0 0 {confirmation[1]} {confirmation[2]}'), '</g>', '</svg>']
@@ -239,6 +240,79 @@ def agent_projects(image):
     return '\n'.join(p)
 
 
+def squash_merges(image):
+    p = [start(), rect(148, 680, 2580, 974, 40, 'url(#stage)', '#E0E7F1'),
+         text(220, 785, 'Original branch · agent/completed', 34, '#344B6C', 600),
+         text(1770, 785, 'Default branch · origin/main', 34, '#344B6C', 600)]
+    for number, title, filename, y in [
+        ('1', 'Show preview controls', 'config.ts', 855),
+        ('2', 'Test preview controls', 'config.test.ts', 1065),
+    ]:
+        p += [rect(220, y, 740, 162, 24, '#FFFFFF'),
+              f'<circle cx="272" cy="{y+58}" r="23" fill="#DFE9F9"/>',
+              text(272, y+67, number, 28, '#235CB1', 600, 'middle'),
+              text(316, y+72, title, 35, '#34445C', 600),
+              text(316, y+124, filename, 29, '#59677D', mono=True)]
+    p += [
+        '<path d="M990 936H1130L1320 1040H1720M990 1146H1130L1320 1040M1704 1024L1720 1040L1704 1056" fill="none" stroke="#8CA6CB" stroke-width="4"/>',
+        text(1378, 925, 'Squash merge', 38, '#235CB1', 600, 'middle'),
+        rect(1770, 940, 850, 200, 24, '#FFFFFF'),
+        text(1820, 1016, 'Improve preview controls (#42)', 36, '#34445C', 600),
+        text(1820, 1084, 'One new commit · same file changes', 29),
+        text(220, 1414, 'Different commit IDs.', 51, '#34445C', 600),
+        text(220, 1500, 'Verified file changes.', 51, '#155CCD', 600),
+        text(220, 1580, 'The original branch stays in Git.', 31),
+        window(1150, 1280, 1550, 370, 'Worktree Cleaner · Verified match'),
+        pixels(image, 1174, 1366, 1502, 255, '1518 358 660 112'),
+        '</svg>']
+    return '\n'.join(p)
+
+
+def review_changes(image):
+    p = [start('<clipPath id="review"><rect x="224" y="864" width="2432" height="813" rx="14"/></clipPath>'),
+         rect(148, 680, 2580, 1050, 40, 'url(#stage)', '#E0E7F1'),
+         text(202, 746, 'Discard individual files or all uncommitted changes', 34, '#344B6C', 600),
+         window(200, 780, 2480, 922, 'aurora-editor · Review changes'),
+         '<g clip-path="url(#review)">',
+         pixels(image, 224, 864, 2432, 813, '280 90 1830 612'), '</g>', '</svg>']
+    return '\n'.join(p)
+
+
+def compositions():
+    images = [capture(name) for name in CAPTURES]
+    return [repositories(images[0]), locations(images[1]), disk_usage(images[2]),
+            cleanup_decision(images[3]), batch_cleanup(images[4], images[5]),
+            agent_projects(images[6]), squash_merges(images[3]), review_changes(images[7])]
+
+
+def export_svg(destination):
+    """Export complete vector cards with the canonical project's editable copy."""
+    destination.mkdir(parents=True, exist_ok=True)
+    project = json.loads((HERE / 'project.json').read_text())
+    slides = project['slidesByDevice']['mac']
+    if [slide['id'] for slide in slides] != NAMES:
+        raise ValueError('Project slide order must match the composition names')
+    for name, diagram, slide in zip(NAMES, compositions(), slides):
+        labels = []
+        for element in sorted(slide['textElements'], key=lambda item: item['transform']['zIndex']):
+            box, size = element['transform'], element['fontSize']
+            lines = element['text']['en'].split('\n')
+            line_height = size * 1.05
+            y = box['y'] + box['height']/2 - (len(lines)-1)*line_height/2 + size*.35
+            align = element.get('align', 'left')
+            x = box['x'] + (box['width'] if align == 'right' else box['width']/2 if align == 'center' else 0)
+            for line in lines:
+                labels.append(text(x, y, line, size, element['color'], element['fontWeight'],
+                                   'end' if align == 'right' else 'middle' if align == 'center' else 'start',
+                                   family='Inter, Arial, sans-serif'))
+                y += line_height
+        before, closing, after = diagram.rpartition('</svg>')
+        complete = before + '\n'.join(labels) + closing + after
+        ET.fromstring(complete)
+        (destination / f'{name}.svg').write_text(complete + '\n')
+    print(f'Exported {len(NAMES)} complete English SVG cards into {destination}')
+
+
 def prepare(editor):
     editor = editor.resolve()
     if not (editor / 'src/components/editor/screenshot-editor.tsx').is_file():
@@ -246,11 +320,7 @@ def prepare(editor):
     destination = editor / 'public' / ASSET_PATH
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copytree(HERE / 'captures', destination / 'captures', dirs_exist_ok=True)
-    images = [capture(name) for name in CAPTURES]
-    diagrams = [repositories(images[0]), locations(images[1]), disk_usage(images[2]),
-                cleanup_decision(images[3]), batch_cleanup(images[4], images[5]),
-                agent_projects(images[6])]
-    for name, diagram in zip(NAMES, diagrams):
+    for name, diagram in zip(NAMES, compositions()):
         ET.fromstring(diagram)
         (destination / f'{name}.svg').write_text(diagram+'\n')
     project = json.loads((HERE / 'project.json').read_text())
@@ -282,11 +352,14 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--editor', type=Path, help='Prepare assets in a prebuilt editor')
     action.add_argument('--import-export', type=Path, help='Import the editor ZIP into README assets')
+    action.add_argument('--svg', type=Path, help='Export complete SVG cards for a headless renderer')
     args = parser.parse_args()
     if args.editor:
         prepare(args.editor)
-    else:
+    elif args.import_export:
         import_export(args.import_export)
+    else:
+        export_svg(args.svg)
 
 
 if __name__ == '__main__':

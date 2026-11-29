@@ -62,6 +62,7 @@
 				A1000000000000000000000A /* Sources */,
 				A10000000000000000000005 /* Frameworks */,
 				A1000000000000000000000B /* Resources */,
+				A30000000000000000000001 /* Build Diff Viewer */,
 			);
 			buildRules = (
 			);
@@ -127,6 +128,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A30000000000000000000001 /* Build Diff Viewer */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/scripts/build-diff-viewer.sh",
+				"$(SRCROOT)/DiffViewer/build.mjs",
+				"$(SRCROOT)/DiffViewer/package.json",
+				"$(SRCROOT)/DiffViewer/package-lock.json",
+				"$(SRCROOT)/DiffViewer/src/viewer.ts",
+				"$(SRCROOT)/DiffViewer/src/diffModel.ts",
+				"$(SRCROOT)/DiffViewer/src/index.html",
+			);
+			name = "Build Diff Viewer";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DiffViewer/index.html");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"$SRCROOT/scripts/build-diff-viewer.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A1000000000000000000000A /* Sources */ = {
