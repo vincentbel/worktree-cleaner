@@ -10,3 +10,10 @@
 "error.invalid_remote_tracking_reference" = "The remote-tracking reference is symbolic and cannot be updated: %@";
 "error.remote_synchronization_timed_out" = "Remote synchronization timed out: %@";
 "error.git_command_failed" = "%@ failed in %@ with status %d: %@";
+
+"error.diff.targetUnavailable" = "The main branch is unavailable. Refresh the repository.";
+"error.diff.staleComparison" = "The repository changed. Refresh the comparison.";
+"error.diff.invalidPath" = "The file does not belong to this comparison.";
+"error.diff.unsupportedFile" = "This file cannot be compared as text. Open it in an external editor.";
+"error.diff.tooLarge" = "The diff or file exceeds the 8 MB preview limit. Open it in an external editor.";
+"error.diff.timedOut" = "Reading the diff timed out. Refresh and try again.";

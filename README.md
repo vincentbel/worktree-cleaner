@@ -73,18 +73,23 @@ The **Recommendation** column shows **Merged** with the matching commit ID. If
 the history check is inconclusive, the row shows **Merge into … unconfirmed**.
 This feature is available in [source builds](docs/development.md#command-line-build).
 
-A merged worktree can still have local changes. Hover over its **Status** to see
-how many files match the default branch, differ, or are unverified. The comparison
-includes staged, unstaged, and untracked changes. Git must report a clean
-worktree before the app can remove it.
+A merged worktree can still have local changes. The app compares staged,
+working-directory and untracked contents with the default branch. When every
+pending version is already saved there, cleanup is allowed.
+
+Click the document-diff action to compare with the main branch, or click the pending
+change count to review staged and unstaged files. The drawer shows a native file
+tree and a selected-file diff, with expandable context and side-by-side viewing.
 
 ## Safety guarantees
 
 - **State is rechecked immediately before removal.**
-- **Worktrees are never force-removed, and branches are never deleted.**
-- **Main, dirty, and locked worktrees are blocked.**
-- A clean worktree with an unconfirmed merge can be removed when a local branch
-  keeps its commits reachable. The app shows the preserving branch and rechecks
+- **Branches are never deleted. Main and locked worktrees are protected.**
+- Uncommitted changes block cleanup unless every disk and staged version is
+  verified as already saved on the main branch. Cleanup repeats this check
+  immediately before removal. Conflicts and unverified contents remain protected.
+- A worktree with no unique uncommitted contents and an unconfirmed merge can be
+  removed when a local branch keeps its commits reachable. The app shows the preserving branch and rechecks
   it before removal. A detached HEAD also needs a preserving local branch when
   the app confirms the merge by matching changes.
 

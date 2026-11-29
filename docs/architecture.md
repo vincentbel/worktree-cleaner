@@ -1,7 +1,7 @@
 # Worktree Cleaner Architecture
 
 Status: Accepted  
-Last updated: 2026-10-23
+Last updated: 2026-11-29
 
 ## Product goal
 
@@ -50,6 +50,8 @@ tests. Its initial responsibilities are deliberately small:
 2. Produce a Git-state worktree snapshot for a discovered repository.
 3. Stream disk-usage measurements for that snapshot separately.
 4. Perform a preflight check and remove an eligible linked worktree.
+5. Return cumulative file changes for staged, unstaged, ahead, behind, and direct
+   comparisons, plus a selected file's patch and on-demand full contents.
 
 Git command execution, output parsing, traversal, bounded concurrency, disk
 measurement, and recommendation rules remain implementation details behind this
@@ -124,8 +126,13 @@ subjects locate candidates in recent first-parent history on the cleanup target.
 On every path changed by the worktree, both the old and new Git objects and
 file modes must match the candidate's change from its first parent. Positive
 matches are cached for the current target and worktree HEAD. A separate
-comparison summarizes staged, working-tree and untracked changes against the
-target. These local changes still block removal.
+comparison checks staged, working-tree and untracked contents against the target,
+including Git object identities, executable modes, symlink targets and deletions.
+Uncommitted contents may be removed when every changed file is verified as saved
+on the target, including any distinct staged version. Different or unverified
+contents still block removal. Worktrees containing submodule entries remain
+ineligible for removal while dirty, because removing them would also delete
+submodule working directories that this comparison does not inspect.
 
 The cleanup target is `refs/remotes/origin/HEAD`. After opening or refreshing a
 project with linked worktrees, the app checks `origin` in the background. It
@@ -172,12 +179,14 @@ of the following:
 - It is not the main worktree.
 - Its directory still exists.
 - It is not locked.
-- It has no staged, modified, untracked, or conflicted files.
+- It has no uncommitted contents, or every staged, modified and untracked entry
+  is verified as saved on the target. Conflicts and unverified entries block removal.
 - Its HEAD is an ancestor of the target, or its changes match a commit on the
   target and a local branch keeps the original commits reachable.
 - The same checks pass again immediately before removal.
 
-A user may also explicitly remove a clean linked worktree whose merge is
+A user may also explicitly remove a linked worktree with no unique uncommitted
+contents whose merge is
 unconfirmed. The UI must name the target branch, use a
 stronger destructive warning, and explain that the worktree directory cannot be
 restored automatically. A local branch must preserve the commits. For a detached
@@ -186,11 +195,14 @@ when the branch has advanced beyond it. The recommendation and single-removal
 confirmation name one preserving branch, selected in refname order. Remote
 tracking refs and tags alone do not qualify for this override. The final preflight
 repeats the local-branch containment check and still rejects main, missing,
-locked, or dirty worktrees. An unavailable cleanup target is not enough evidence
-to offer this override.
+locked, or worktrees with unique or unverified uncommitted contents. An
+unavailable cleanup target is not enough evidence to offer this override.
 
-Removal uses `git worktree remove <absolute-path>` without `--force`. The first
-version never deletes the associated branch as a side effect. Batch cleanup
+Removal uses `git worktree remove <absolute-path>`. It adds a single `--force`
+only when the final preflight finds uncommitted contents and verifies every one
+against the current target again. This does not bypass main-worktree, branch
+preservation, lock, conflict or submodule checks. Removal never deletes the
+associated branch as a side effect. Batch cleanup
 removes selected missing-directory registrations individually with `git worktree
 remove <absolute-path>`. When the directory survives but its `.git` file is
 missing, cleanup removes only the unique administrative directory under the
@@ -209,7 +221,8 @@ files.
 Batch removal selects worktrees currently classified as `cleanable` and unlocked
 missing linked worktree registrations by default, except those associated with
 saved agent projects.
-Clean worktrees classified as `notMerged` can also be selected explicitly when
+Worktrees classified as `notMerged` with no unique uncommitted contents can also
+be selected explicitly when
 a local branch keeps their commits reachable, including detached worktrees.
 An unmerged detached HEAD without a preserving local branch receives its own
 non-removable recommendation until the user creates a branch. Other blocked
@@ -220,7 +233,7 @@ selection. A stronger destructive confirmation presents the total only in its
 title, then shows merged, unmerged, and leftover-record counts as a single
 vertical breakdown so the categories cannot be mistaken for additional selected
 items. User-facing
-copy distinguishes uncommitted changes, which would be lost with their
+copy distinguishes unique uncommitted changes, which would be lost with their
 directory, from committed-but-unmerged code that remains reachable from its
 branch.
 Removal runs sequentially and repeats the applicable
@@ -243,6 +256,62 @@ This policy is intentionally conservative:
 - Recommendations are based on local refs. Background synchronization reports
   authentication and network failures; an older local result is labeled when
   synchronization fails.
+
+## Diff review
+
+The window root owns the review drawer alongside the repository navigation.
+The drawer fills the window height and 90% of its width. Its presentation hides
+the main window toolbar through SwiftUI's toolbar visibility API; dismissal
+restores it. The comparison tab is first and selected by default. The action
+column's document-diff icon opens comparison; the uncommitted-status button opens
+working changes.
+
+`DiffReviewState` owns requests, cancellation, per-tab selection, expansion state
+and an eight-entry patch cache. Refresh invalidates that cache. `DiffFileTree`
+wraps AppKit's `NSOutlineView` with a data source and delegate. Its nodes are
+presentation data derived from the core file lists, with compressed folder
+chains. Node identities include scope and path so staged and unstaged versions
+of one file remain separate items. Each group builds a tree from at most 2,000
+files; larger groups show a truncation notice while retaining complete file and
+line totals. This is a presentation limit and does not affect cleanup checks.
+Pending-file identities are cached once per comparison rather than rebuilt for
+every visible row. The outline and diff canvas share the text-background color.
+Folder and group rows invoke their native disclosure button across the full
+width, sharing its animation and expansion behavior. Group headings
+keep file and line totals on one row, with a second row only for commit summaries.
+The drawer toolbar controls the unified/split layout and line wrapping for all
+files. Line wrapping is enabled by default; display choices survive file and
+tab switches. The toolbar stacks into two rows in narrower windows. Individual
+file headers show the path, line totals and a menu for copying the path or
+expanding the entire file; context can also be expanded inline.
+
+`WorktreeCore` fixes the current HEAD, remote default-branch commit and merge base
+for each comparison. Ahead compares the merge base with the working directory;
+behind compares it with the target; all compares the target with the working
+directory. Ahead and all include staged, unstaged and untracked files. Commit
+counts use commit ancestry and are independent of those content comparisons.
+Untracked paths already present on the target are compared by contents and mode,
+rather than displayed as both a deletion and an addition. Working changes remain
+available when the remote default branch or common history is unavailable.
+
+Only the selected file's code is rendered in `WKWebView`, using the pinned
+`@pierre/diffs` vanilla JavaScript API. The viewer consumes Git patches, supports
+unified and split layouts, and uses the library's `CodeView` scroll container
+for virtual scrolling. Initial patches contain
+three context lines. For the selected modified file, the viewer reads both
+versions through the core and attaches them to the patch without recomputing its
+hunks. Context controls then show actual remaining line counts, with no trailing
+control at end of file. If a full-file read exceeds the limit, the patch remains
+viewable with context expansion unavailable. Binary and conflicted files have
+explicit text-preview states; reads and patch output are limited to 8 MB and cancellable Git commands
+have a 30-second deadline.
+
+The `DiffViewer` npm project is built with esbuild into the app's resource folder
+by an Xcode build phase. Scripts, grammars, themes and license notices are local
+bundle resources. The WebView uses an ephemeral data store, a resource-only URL
+scheme, a restrictive content security policy, and structured messages for
+content requests. It cannot run Git or authorize cleanup; removal always uses
+the independent core preflight.
 
 ## Disk usage
 

@@ -10,3 +10,10 @@
 "error.invalid_remote_tracking_reference" = "远端跟踪引用是符号引用，无法更新：%@";
 "error.remote_synchronization_timed_out" = "同步远端超时：%@";
 "error.git_command_failed" = "%@ 在 %@ 中执行失败，状态码 %d：%@";
+
+"error.diff.targetUnavailable" = "找不到主分支，请刷新仓库。";
+"error.diff.staleComparison" = "仓库已发生变化，请刷新比较。";
+"error.diff.invalidPath" = "文件路径不属于当前比较。";
+"error.diff.unsupportedFile" = "此文件无法作为文本比较，请在外部编辑器中查看。";
+"error.diff.tooLarge" = "差异或文件超过 8 MB，无法预览。请在外部编辑器中查看。";
+"error.diff.timedOut" = "读取差异超时，请刷新后重试。";

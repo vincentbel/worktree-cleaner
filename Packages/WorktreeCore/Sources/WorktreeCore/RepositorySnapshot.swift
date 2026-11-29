@@ -81,6 +81,10 @@ public struct LocalChangesComparison: Equatable, Sendable {
   public internal(set) var matchingFileCount = 0
   public internal(set) var differingFileCount = 0
   public internal(set) var unverifiedFileCount = 0
+
+  public var isFullySavedOnTarget: Bool {
+    matchingFileCount > 0 && differingFileCount == 0 && unverifiedFileCount == 0
+  }
 }
 
 public enum CleanupRecommendation: Equatable, Sendable {

@@ -4,6 +4,7 @@
 
 - macOS 14 or later
 - Xcode with the Swift 6 toolchain
+- Node.js 22 or later and npm for the embedded diff viewer
 - `/usr/bin/git` with `git worktree list --porcelain -z` support
 
 The application target is intentionally thin. Git behavior and domain models
@@ -42,7 +43,43 @@ Launch that exact build for manual verification:
 open -n /tmp/worktree-cleaner-derived/Build/Products/Debug/WorktreeCleaner.app
 ```
 
+## Diff viewer
+
+`DiffViewer/` contains the embedded code viewer and its pinned npm dependencies.
+The Xcode build phase installs dependencies from the lockfile when needed, then
+bundles local assets into the app. Node.js is a build requirement; the installed
+application uses WebKit and does not require Node.js or network access to render
+diffs. Check the viewer independently with:
+
+```sh
+npm ci --prefix DiffViewer --ignore-scripts
+npm run build --prefix DiffViewer
+DiffViewer/node_modules/.bin/tsc -p DiffViewer
+npm test --prefix DiffViewer
+```
+
 ## Screenshot demo data
+
+Run diff review with a disposable repository:
+
+```sh
+WORKTREE_DEMO_ROOT=/tmp/worktree-cleaner-diff-review \
+WORKTREE_DEMO_LANGUAGE=zh-Hans \
+WORKTREE_DEMO_SCENARIO=diff-review \
+  ./scripts/run-demo.sh
+```
+
+The window-level drawer fills the window height and 90% of its width. The main
+window toolbar is hidden while the drawer is open and restored when it closes.
+**Compare with main** is the first, default tab, with **Ahead of main**
+expanded. This group compares the common base with the current
+working directory, including uncommitted and untracked files. Each group shows
+its file count and line totals on one row. Ahead and behind groups also show
+commit counts, with included uncommitted files noted under ahead. **Behind main** shows the
+main branch's changes since the common base.
+**All differences with main** includes the working directory and untracked
+files. In **Working changes**, select App.swift in both file groups to see its
+staged and unstaged changes.
 
 Generate disposable Git repositories and launch the Debug app with privacy-safe
 demo data:
@@ -163,6 +200,7 @@ are documented in [releasing.md](releasing.md).
 
 - Add one failing behavior test before changing `WorktreeCore` behavior.
 - Do not put Git commands or cleanup policy in SwiftUI views.
-- Do not add forced removal or implicit branch deletion.
+- Never delete branches implicitly. Use forced directory removal only after the
+  core preflight verifies all pending contents against the current target.
 - Update `architecture.md` when a decision changes and `development-log.md` when
   implementation reveals a material constraint or safety edge case.

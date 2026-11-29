@@ -216,7 +216,9 @@ public struct GitWorkspace: Sendable {
     }
 
     _ = try GitCommandRunner().runData(
-      ["worktree", "remove", currentWorktree.path.path],
+      ["worktree", "remove"]
+        + (currentWorktree.status?.isClean == false ? ["--force"] : [])
+        + [currentWorktree.path.path],
       in: repository.workingTreeURL
     )
   }
@@ -496,7 +498,12 @@ public struct GitWorkspace: Sendable {
               )
               status = parseStatus(statusOutput)
             }
-            let eligible = !isMain && !isPrunable && !isLocked && status?.isClean == true
+            let localChanges =
+              !isMain && !isPrunable && !isLocked && status?.isClean == false
+              ? inspection?.compareLocalChanges(in: worktreeURL) : nil
+            let eligible =
+              !isMain && !isPrunable && !isLocked
+              && (status?.isClean == true || localChanges?.isFullySavedOnTarget == true)
             var mergeEvidence: WorktreeMergeEvidence?
             if let cleanupTarget, !isPrunable, eligible || includeComparisonDetails {
               do {
@@ -534,14 +541,14 @@ public struct GitWorkspace: Sendable {
                   isPrunable: isPrunable,
                   prunableReason: prunableReason,
                   status: status,
+                  localChanges: localChanges,
                   target: cleanupTarget?.name,
                   mergeEvidence: mergeEvidence,
                   repository: repository
                 ),
                 commitDate: commitDates[head],
                 mergeEvidence: mergeEvidence,
-                localChanges: includeComparisonDetails && status?.isClean == false
-                  ? inspection?.compareLocalChanges(in: worktreeURL) : nil
+                localChanges: localChanges
               )
             )
           }
@@ -612,6 +619,7 @@ public struct GitWorkspace: Sendable {
     isPrunable: Bool,
     prunableReason: String?,
     status: WorktreeStatus?,
+    localChanges: LocalChangesComparison?,
     target: String?,
     mergeEvidence: WorktreeMergeEvidence?,
     repository: GitRepository
@@ -627,7 +635,7 @@ public struct GitWorkspace: Sendable {
     if isLocked {
       blockers.append(.locked(reason: lockReason))
     }
-    if let status, !status.isClean {
+    if let status, !status.isClean, localChanges?.isFullySavedOnTarget != true {
       blockers.append(.uncommittedChanges)
     }
     if !blockers.isEmpty {
@@ -746,7 +754,24 @@ extension GitWorkspaceError: LocalizedError {
 
 struct GitCommandRunner {
   func runNetwork(_ arguments: [String], in directory: URL) async throws -> String {
-    let command = NetworkGitCommand(arguments: arguments, directory: directory)
+    String(decoding: try await execute(arguments, in: directory), as: UTF8.self)
+  }
+
+  func readData(
+    _ arguments: [String], in directory: URL, acceptedExitCodes: Set<Int32> = [0]
+  ) async throws -> Data {
+    try await execute(
+      arguments, in: directory, maximumOutputBytes: 8_000_000,
+      acceptedExitCodes: acceptedExitCodes)
+  }
+
+  private func execute(
+    _ arguments: [String], in directory: URL, maximumOutputBytes: Int? = nil,
+    acceptedExitCodes: Set<Int32> = [0]
+  ) async throws -> Data {
+    let command = AsyncGitCommand(
+      arguments: arguments, directory: directory,
+      maximumOutputBytes: maximumOutputBytes, acceptedExitCodes: acceptedExitCodes)
     return try await withTaskCancellationHandler {
       try await Task.detached { try command.run() }.value
     } onCancel: {
@@ -830,20 +855,26 @@ struct GitCommandError: LocalizedError {
   }
 }
 
-private final class NetworkGitCommand: @unchecked Sendable {
+private final class AsyncGitCommand: @unchecked Sendable {
   private let arguments: [String]
   private let directory: URL
   private let process = Process()
   private let lock = NSLock()
   private var cancelled = false
   private var timedOut = false
+  private var tooLarge = false
+  private let maximumOutputBytes: Int?
+  private let acceptedExitCodes: Set<Int32>
 
-  init(arguments: [String], directory: URL) {
+  init(arguments: [String], directory: URL, maximumOutputBytes: Int?, acceptedExitCodes: Set<Int32>)
+  {
     self.arguments = arguments
     self.directory = directory
+    self.maximumOutputBytes = maximumOutputBytes
+    self.acceptedExitCodes = acceptedExitCodes
   }
 
-  func run() throws -> String {
+  func run() throws -> Data {
     let fileManager = FileManager.default
     let temporaryDirectory = fileManager.temporaryDirectory.appending(path: UUID().uuidString)
     try fileManager.createDirectory(
@@ -881,16 +912,32 @@ private final class NetworkGitCommand: @unchecked Sendable {
       try process.run()
     }
     let timer = DispatchSource.makeTimerSource()
-    timer.schedule(deadline: .now() + .seconds(120))
-    timer.setEventHandler { [weak self] in self?.stop(timedOut: true) }
+    let deadline = DispatchTime.now() + .seconds(maximumOutputBytes == nil ? 120 : 30)
+    timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
+    timer.setEventHandler { [weak self] in
+      guard let self else { return }
+      if DispatchTime.now() >= deadline { self.stop(timedOut: true) }
+      if let limit = self.maximumOutputBytes,
+        let size = try? outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit
+      {
+        self.lock.withLock {
+          self.tooLarge = true
+          if self.process.isRunning { self.process.terminate() }
+        }
+      }
+    }
     timer.resume()
     defer { timer.cancel() }
     process.waitUntilExit()
 
-    let state = lock.withLock { (cancelled: cancelled, timedOut: timedOut) }
+    let state = lock.withLock { (cancelled: cancelled, timedOut: timedOut, tooLarge: tooLarge) }
     if state.cancelled { throw CancellationError() }
-    if state.timedOut { throw GitWorkspaceError.remoteSynchronizationTimedOut(directory) }
-    guard process.terminationStatus == 0 else {
+    if state.tooLarge { throw WorktreeDiffError.tooLarge }
+    if state.timedOut {
+      if maximumOutputBytes != nil { throw WorktreeDiffError.timedOut }
+      throw GitWorkspaceError.remoteSynchronizationTimedOut(directory)
+    }
+    guard acceptedExitCodes.contains(process.terminationStatus) else {
       throw GitCommandError(
         arguments: arguments,
         directory: directory,
@@ -898,7 +945,12 @@ private final class NetworkGitCommand: @unchecked Sendable {
         standardError: String(decoding: try Data(contentsOf: errorURL), as: UTF8.self)
       )
     }
-    return String(decoding: try Data(contentsOf: outputURL), as: UTF8.self)
+    if let limit = maximumOutputBytes,
+      (try outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > limit
+    {
+      throw WorktreeDiffError.tooLarge
+    }
+    return try Data(contentsOf: outputURL)
   }
 
   func cancel() {
