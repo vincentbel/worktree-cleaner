@@ -43,7 +43,7 @@ work protected.
     </td>
     <td width="50%">
       <a href="docs/images/intro-en/04-cleanup-decision.png">
-        <img src="docs/images/intro-en/04-cleanup-decision.png" width="100%" alt="Git cleanup recommendations distinguish merged worktrees, unmerged branches needing review, and protected uncommitted work">
+        <img src="docs/images/intro-en/04-cleanup-decision.png" width="100%" alt="Git checks distinguish verified matches on main, unconfirmed merges whose commits stay on a local branch, and protected unique or unverified changes">
       </a>
     </td>
   </tr>
@@ -59,41 +59,26 @@ work protected.
       </a>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <a href="docs/images/intro-en/07-squash-merges.png">
+        <img src="docs/images/intro-en/07-squash-merges.png" width="100%" alt="Two original commits land as one squash commit; Worktree Cleaner verifies the file changes and identifies the matching commit on main">
+      </a>
+    </td>
+    <td width="50%">
+      <a href="docs/images/intro-en/08-review-changes.png">
+        <img src="docs/images/intro-en/08-review-changes.png" width="100%" alt="Review a unified file tree and diff before cleanup, switch between distinct current and staged versions, and discard changes with confirmation">
+      </a>
+    </td>
+  </tr>
 </table>
 
-### Squash merge detection
+Squash detection, content-based cleanup checks, and diff review are available in
+[source builds](docs/development.md#command-line-build).
 
-Worktree Cleaner can recognize a squash merge even when it gives the changes a
-new commit ID. For example, if a fix and its test were committed separately and
-squashed into one commit, the app checks their combined change against that one
-commit on the default branch. It uses commit messages to find candidates in local
-Git history and verifies the file versions before and after the change.
-
-The **Recommendation** column shows **Merged** with the matching commit ID. If
-the history check is inconclusive, the row shows **Merge into … unconfirmed**.
-This feature is available in [source builds](docs/development.md#command-line-build).
-
-A merged worktree can still have local changes. The app compares staged,
-working-directory and untracked contents with the default branch. When every
-pending version is already saved there, cleanup is allowed.
-
-Click the document-diff action to compare with the main branch, or click the pending
-change count to review uncommitted changes, with each file listed once. Review
-the current file and any distinct staged version against the latest commit.
-The drawer shows a native file tree and a selected-file diff, with expandable
-context and side-by-side viewing.
-
-## Safety guarantees
-
-- **State is rechecked immediately before removal.**
-- **Branches are never deleted. Main and locked worktrees are protected.**
-- Uncommitted changes block cleanup unless every disk and staged version is
-  verified as already saved on the main branch. Cleanup repeats this check
-  immediately before removal. Conflicts and unverified contents remain protected.
-- A worktree with no unique uncommitted contents and an unconfirmed merge can be
-  removed when a local branch keeps its commits reachable. The app shows the preserving branch and rechecks
-  it before removal. A detached HEAD also needs a preserving local branch when
-  the app confirms the merge by matching changes.
+Cleanup keeps Git branches and rechecks Git state before removal.
+[Read the cleanup policy](docs/architecture.md#cleanup-safety-policy) for protected
+worktrees, pending contents, and detached HEADs.
 
 ## Install
 
@@ -106,7 +91,8 @@ Requires **macOS 14 or later** and Git at `/usr/bin/git`.
 ## Getting started
 
 1. Add one or more directories containing Git projects.
-2. Select a project and review its worktrees and recommendations.
+2. Select a project and review its worktrees and recommendations. Use the diff
+   action to inspect changed files.
 3. Click **Last Commit**, **Disk Usage**, **Branch**, or **Path** to sort; click
    again to reverse the order. The default is oldest commit first.
 4. Select eligible worktrees with the checkboxes. Hold **Shift** while clicking
@@ -119,8 +105,8 @@ first when sorting, and unknown dates or disk sizes stay last.
 
 Repository discovery is read-only. When you open or refresh a project with linked
 worktrees, the app checks the default branch on `origin` and updates its local
-remote-tracking reference when needed. Worktree files change only after you
-explicitly confirm cleanup.
+remote-tracking reference when needed. Discarding changes or removing a worktree
+requires explicit confirmation.
 
 ## Project documentation
 
