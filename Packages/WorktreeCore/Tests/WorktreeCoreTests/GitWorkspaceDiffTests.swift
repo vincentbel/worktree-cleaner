@@ -62,7 +62,7 @@ final class GitWorkspaceDiffTests: XCTestCase {
     let worktree = try XCTUnwrap(snapshot.worktrees.first { !$0.isMain })
     let comparison = try await workspace.comparison(of: worktree)
     XCTAssertNil(comparison.targetCommit)
-    XCTAssertEqual(Set(comparison.groups.map(\.scope)), [.unstaged, .staged])
+    XCTAssertEqual(Set(comparison.groups.map(\.scope)), [.unstaged, .staged, .uncommitted])
     XCTAssertEqual(
       comparison.groups.first { $0.scope == .unstaged }?.files.first?.path, "notes.txt")
   }

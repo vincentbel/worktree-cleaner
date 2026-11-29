@@ -51,7 +51,8 @@ tests. Its initial responsibilities are deliberately small:
 3. Stream disk-usage measurements for that snapshot separately.
 4. Perform a preflight check and remove an eligible linked worktree.
 5. Return cumulative file changes for staged, unstaged, ahead, behind, and direct
-   comparisons, plus a selected file's patch and on-demand full contents.
+   comparisons, unified uncommitted files and their preview versions, plus a
+   selected file's patch and on-demand full contents.
 6. Prepare and execute a confirmed discard of one file's or all uncommitted
    changes, with a fresh check of the confirmed contents before mutation.
 
@@ -266,14 +267,15 @@ The drawer fills the window height and 90% of its width. Its presentation hides
 the main window toolbar through SwiftUI's toolbar visibility API; dismissal
 restores it. The comparison tab is first and selected by default. The action
 column's document-diff icon opens comparison; the uncommitted-status button opens
-working changes.
+uncommitted changes.
 
 `DiffReviewState` owns requests, cancellation, per-tab selection, expansion state
 and an eight-entry patch cache. Refresh invalidates that cache. `DiffFileTree`
 wraps AppKit's `NSOutlineView` with a data source and delegate. Its nodes are
 presentation data derived from the core file lists, with compressed folder
-chains. Node identities include scope and path so staged and unstaged versions
-of one file remain separate items. Each group builds a tree from at most 2,000
+chains. Node identities include scope and path. The uncommitted tab has one
+file tree with each path listed once; comparison scopes remain separate groups.
+Each group builds a tree from at most 2,000
 files; larger groups show a truncation notice while retaining complete file and
 line totals. This is a presentation limit and does not affect cleanup checks.
 Pending-file identities are cached once per comparison rather than rebuilt for
@@ -287,6 +289,17 @@ tab switches. The toolbar stacks into two rows in narrower windows. Individual
 file headers show the path, line totals and a menu for copying the path or
 expanding the entire file; context can also be expanded inline.
 
+The uncommitted list combines changes from HEAD to disk with independent staged
+changes. `WorktreeUncommittedFile` supplies a default preview and its available
+versions. Current-file differences are shown first. If only a staged difference
+remains, that version is shown directly and labeled in the file header. When
+both differ from HEAD and from each other, a file-level picker switches between
+current and staged versions, each compared with HEAD. Git change metadata also
+preserves deletions, renames, binaries and permission-only changes. The tree
+totals use each file's default preview once; the selected-file totals follow its
+displayed version. Version choices are remembered per file while valid, and
+patch/context requests and caches include the version identity.
+
 File headers and tree context menus offer a confirmed discard of the file's
 staged and unstaged changes together. The same action appears on hovered and
 selected file-tree rows. Ahead and direct comparison scopes offer this action
@@ -294,8 +307,8 @@ for files with pending changes; behind and committed-only files remain read-only
 A visible toolbar above the tree offers discarding all uncommitted changes.
 Confirmation states which existing files
 will return to this worktree's HEAD and which new files will move to macOS
-Trash; it calls out staged changes and can navigate to the other working-change
-group before confirmation. Comparison confirmations explicitly preserve committed
+Trash; it calls out staged changes and can navigate to the other file version
+before confirmation. Comparison confirmations explicitly preserve committed
 contents. After discarding, the drawer selects the next pending file
 in tree order, preserves expansion and scroll position, and refreshes both the
 comparison and repository cleanup recommendations. Discarding never removes a
@@ -319,7 +332,7 @@ behind compares it with the target; all compares the target with the working
 directory. Ahead and all include staged, unstaged and untracked files. Commit
 counts use commit ancestry and are independent of those content comparisons.
 Untracked paths already present on the target are compared by contents and mode,
-rather than displayed as both a deletion and an addition. Working changes remain
+rather than displayed as both a deletion and an addition. Uncommitted changes remain
 available when the remote default branch or common history is unavailable.
 
 Only the selected file's code is rendered in `WKWebView`, using the pinned

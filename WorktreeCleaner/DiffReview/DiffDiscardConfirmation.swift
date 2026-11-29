@@ -5,7 +5,8 @@ struct DiffDiscardConfirmation: View {
   let plan: WorktreeDiscardPlan
   let selection: DiffFileSelection?
   let worktreeName: String
-  let onReviewOther: (WorktreeDiffScope) -> Void
+  let otherVersion: WorktreeDiffVersion?
+  let onReviewOther: (WorktreeDiffVersion) -> Void
   let onDiscard: () -> Void
   @Environment(\.dismiss) private var dismiss
 
@@ -30,10 +31,9 @@ struct DiffDiscardConfirmation: View {
         }
         if plan.stagedFileCount > 0 && plan.unstagedFileCount > 0 {
           Text(L10n.string("discard.confirm.both"))
-          if let selection, selection.scope == .staged || selection.scope == .unstaged {
-            let other: WorktreeDiffScope = selection.scope == .staged ? .unstaged : .staged
+          if let other = otherVersion {
             Button(
-              L10n.string(other == .staged ? "discard.review_staged" : "discard.review_unstaged")
+              L10n.string(other == .staged ? "discard.review_staged" : "discard.review_current")
             ) {
               onReviewOther(other)
             }.buttonStyle(.link)

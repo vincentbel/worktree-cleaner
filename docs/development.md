@@ -78,8 +78,11 @@ its file count and line totals on one row. Ahead and behind groups also show
 commit counts, with included uncommitted files noted under ahead. **Behind main** shows the
 main branch's changes since the common base.
 **All differences with main** includes the working directory and untracked
-files. In **Working changes**, select App.swift in both file groups to see its
-staged and unstaged changes.
+files. **Uncommitted changes** lists each file once. Select App.swift and switch
+between **Current file** and **Staged version**; both are compared with HEAD.
+Files with only one effective change do not show a version picker. If disk
+contents match HEAD but the index differs, the file remains listed and directly
+shows its labeled staged version.
 
 Use a file's discard icon in its header, hovered tree row, or context menu.
 Ahead and direct comparisons offer it for files with uncommitted changes without

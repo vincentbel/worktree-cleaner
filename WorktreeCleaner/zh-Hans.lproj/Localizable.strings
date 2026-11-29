@@ -148,13 +148,9 @@
 "error.open_path_missing" = "要打开的路径不存在：%@";
 
 "diff.mode.comparison" = "与主分支比较";
-"diff.mode.workspace" = "工作区改动";
 "diff.scope.ahead" = "领先主分支";
 "diff.scope.behind" = "落后主分支";
 "diff.scope.all" = "与主分支的全部差异";
-"diff.scope.unstaged" = "未暂存";
-"diff.scope.staged" = "已暂存";
-"diff.endpoints.unstaged" = "暂存区 → 当前文件";
 "diff.endpoints.staged" = "上次提交 → 暂存区";
 "diff.endpoints.ahead" = "分开时的版本 → 当前工作区（含未提交改动）";
 "diff.endpoints.behind" = "分开时的版本 → %@";
@@ -197,9 +193,16 @@
 "discard.confirm.staged" = "包含已暂存改动。";
 "discard.confirm.warning" = "丢弃的未提交改动无法通过 Git 恢复。";
 "discard.confirm.button" = "丢弃改动";
-"discard.review_staged" = "查看已暂存改动";
-"discard.review_unstaged" = "查看未暂存改动";
 "diff.files" = "变更文件";
 "discard.all_short" = "丢弃全部…";
 "discard.confirm.keep_committed" = "已提交的内容保留，只丢弃未提交改动。";
 "discard.file_accessibility" = "丢弃未提交改动 · %@";
+"diff.mode.workspace" = "未提交改动";
+"discard.review_staged" = "查看暂存版本";
+"discard.review_current" = "查看当前文件";
+"diff.version" = "文件版本";
+"diff.version.current" = "当前文件";
+"diff.version.staged" = "暂存版本";
+"diff.endpoints.uncommitted" = "上次提交 → 当前文件";
+"diff.scope.uncommitted" = "未提交改动";
+"diff.endpoints.unstaged" = "暂存区 → 当前文件";

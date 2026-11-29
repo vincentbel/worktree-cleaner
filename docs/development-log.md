@@ -2,6 +2,13 @@
 
 ## 2026-11-29
 
+- Uncommitted review groups files by path and retains independent index contents
+  even when working-directory edits cancel them out relative to HEAD. Preview
+  selection uses Git's change metadata, so staged deletions, renames and mode
+  changes remain reviewable without reading every file's contents. File-level
+  version switching shares the existing patch and context viewer; discarding
+  continues to restore all uncommitted versions of the confirmed file together.
+
 - Discard is a separate, explicitly confirmed mutation from worktree cleanup.
   It restores a file's index and working copy together to the worktree's own
   HEAD, and sends new files to macOS Trash. Confirmation snapshots include both

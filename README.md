@@ -78,8 +78,10 @@ working-directory and untracked contents with the default branch. When every
 pending version is already saved there, cleanup is allowed.
 
 Click the document-diff action to compare with the main branch, or click the pending
-change count to review staged and unstaged files. The drawer shows a native file
-tree and a selected-file diff, with expandable context and side-by-side viewing.
+change count to review uncommitted changes, with each file listed once. Review
+the current file and any distinct staged version against the latest commit.
+The drawer shows a native file tree and a selected-file diff, with expandable
+context and side-by-side viewing.
 
 ## Safety guarantees
 

@@ -148,13 +148,9 @@
 "error.open_path_missing" = "The path to open does not exist: %@";
 
 "diff.mode.comparison" = "Compare with main";
-"diff.mode.workspace" = "Working changes";
 "diff.scope.ahead" = "Ahead of main";
 "diff.scope.behind" = "Behind main";
 "diff.scope.all" = "All differences with main";
-"diff.scope.unstaged" = "Unstaged";
-"diff.scope.staged" = "Staged";
-"diff.endpoints.unstaged" = "Index → Working directory";
 "diff.endpoints.staged" = "HEAD → Index";
 "diff.endpoints.ahead" = "Common base → Working directory, including uncommitted changes";
 "diff.endpoints.behind" = "Common base → %@";
@@ -197,9 +193,16 @@
 "discard.confirm.staged" = "Includes staged changes.";
 "discard.confirm.warning" = "Git cannot recover discarded uncommitted changes.";
 "discard.confirm.button" = "Discard Changes";
-"discard.review_staged" = "Review Staged Changes";
-"discard.review_unstaged" = "Review Unstaged Changes";
 "diff.files" = "Changed files";
 "discard.all_short" = "Discard All…";
 "discard.confirm.keep_committed" = "Committed changes are kept. Only uncommitted changes will be discarded.";
 "discard.file_accessibility" = "Discard uncommitted changes · %@";
+"diff.mode.workspace" = "Uncommitted changes";
+"discard.review_staged" = "Review Staged Version";
+"discard.review_current" = "Review Current File";
+"diff.version" = "File version";
+"diff.version.current" = "Current file";
+"diff.version.staged" = "Staged version";
+"diff.endpoints.uncommitted" = "HEAD → Current file";
+"diff.scope.uncommitted" = "Uncommitted changes";
+"diff.endpoints.unstaged" = "Index → Current file";

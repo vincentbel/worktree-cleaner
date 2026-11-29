@@ -54,7 +54,7 @@ struct DiffReviewWebView: NSViewRepresentable {
     func render() {
       guard ready, let webView else { return }
       let request =
-        parent.selection.id + ":" + parent.patch.text
+        parent.selection.patchID + ":" + parent.patch.text
         + ":\(parent.split):\(parent.wrap):\(parent.showContext)"
       guard request != lastRequest else { return }
       lastRequest = request

@@ -25,12 +25,15 @@ private final class DiffTreeItem: NSObject {
   }
 
   static func roots(_ groups: [WorktreeDiffGroup]) -> [DiffTreeItem] {
-    groups.map { group in
-      DiffTreeItem(
-        id: group.scope.rawValue, name: group.scope.title, scope: group.scope,
-        group: group,
-        children: folders(
-          Array(group.files.prefix(DiffReviewState.fileTreeLimit)), scope: group.scope))
+    groups.flatMap { group -> [DiffTreeItem] in
+      let children = folders(
+        Array(group.files.prefix(DiffReviewState.fileTreeLimit)), scope: group.scope)
+      if group.scope == .uncommitted { return children }
+      return [
+        DiffTreeItem(
+          id: group.scope.rawValue, name: group.scope.title, scope: group.scope,
+          group: group, children: children)
+      ]
     }
   }
 
@@ -180,7 +183,7 @@ struct DiffFileTree: NSViewRepresentable {
           visit(roots) { if expanded.contains($0.id) { outline.expandItem($0) } }
         } else {
           for item in roots
-          where item.scope == .ahead || item.scope == .unstaged || item.scope == .staged {
+          where item.scope == .ahead || item.scope == .uncommitted {
             outline.expandItem(item, expandChildren: true)
           }
         }

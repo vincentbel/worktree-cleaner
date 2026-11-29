@@ -7,14 +7,16 @@ enum DiffReviewMode: String, CaseIterable {
 
   var title: String { L10n.string("diff.mode.\(rawValue)") }
   var scopes: [WorktreeDiffScope] {
-    self == .comparison ? [.ahead, .behind, .all] : [.unstaged, .staged]
+    self == .comparison ? [.ahead, .behind, .all] : [.uncommitted]
   }
 }
 
 struct DiffFileSelection: Hashable {
   let scope: WorktreeDiffScope
   let file: WorktreeFileChange
+  var version: WorktreeDiffVersion? = nil
   var id: String { scope.rawValue + ":" + file.path }
+  var patchID: String { id + ":" + (version?.rawValue ?? "") }
 }
 
 extension WorktreeDiffScope {
@@ -33,6 +35,8 @@ final class DiffReviewState {
   private(set) var patchError: String?
   var contextError: String?
   var selections: [DiffReviewMode: DiffFileSelection] = [:]
+  private var selectedVersions: [String: WorktreeDiffVersion] = [:]
+  private var uncommittedByPath: [String: WorktreeUncommittedFile] = [:]
   var expandedIDs: [DiffReviewMode: Set<String>] = [:]
   var showAllContext = false
   var splitDiff = false
@@ -46,7 +50,7 @@ final class DiffReviewState {
   @ObservationIgnored var reviewOrder: [DiffFileSelection] = []
   var isBusy: Bool { isLoading || isPreparingDiscard || isDiscarding }
   private(set) var revision = UUID()
-  var patchKey: String { (selection?.id ?? "") + revision.uuidString }
+  var patchKey: String { (selection?.patchID ?? "") + revision.uuidString }
   private let workspace = GitWorkspace()
   private var loadID = UUID()
   private var patchLoadID = UUID()
@@ -58,7 +62,22 @@ final class DiffReviewState {
     self.mode = mode
   }
 
-  var selection: DiffFileSelection? { selections[mode] }
+  var selection: DiffFileSelection? { selections[mode].map(resolvedSelection) }
+  var fileVersions: WorktreeUncommittedFile? {
+    guard let selection, selection.scope == .uncommitted else { return nil }
+    return uncommittedByPath[selection.file.path]
+  }
+  var displayedFile: WorktreeFileChange? {
+    guard let selection else { return nil }
+    return fileVersions?.change(for: selection.version ?? .current) ?? selection.file
+  }
+  var alternateDiscardVersion: WorktreeDiffVersion? {
+    guard let selection = discardSelection, selection.scope == .uncommitted,
+      let versions = uncommittedByPath[selection.file.path],
+      versions.availableVersions.count > 1
+    else { return nil }
+    return versions.availableVersions.first { $0 != selection.version }
+  }
   var groups: [WorktreeDiffGroup] {
     mode.scopes.compactMap { scope in comparison?.groups.first { $0.scope == scope } }
   }
@@ -78,9 +97,16 @@ final class DiffReviewState {
       try Task.checkCancellation()
       guard loadID == id else { return }
       comparison = result
+      uncommittedByPath = Dictionary(
+        uniqueKeysWithValues: result.uncommittedFiles.map { ($0.id, $0) })
       uncommittedPaths = Set(
-        result.groups.filter { $0.scope == .staged || $0.scope == .unstaged }
-          .flatMap(\.files).flatMap { [$0.path, $0.previousPath].compactMap { $0 } })
+        result.uncommittedFiles.flatMap { file in
+          [file.currentFile, file.stagedVersion].compactMap { $0 }
+            .flatMap { [$0.path, $0.previousPath].compactMap { $0 } }
+        })
+      selectedVersions = selectedVersions.filter { path, version in
+        uncommittedByPath[path]?.availableVersions.contains(version) == true
+      }
       revision = UUID()
       patchCache = [:]
       cacheOrder = []
@@ -94,7 +120,7 @@ final class DiffReviewState {
           selections[mode] = DiffFileSelection(scope: old.scope, file: file)
           continue
         }
-        let scope: WorktreeDiffScope = mode == .comparison ? .ahead : .unstaged
+        let scope: WorktreeDiffScope = mode == .comparison ? .ahead : .uncommitted
         let group =
           result.groups.first { $0.scope == scope && !$0.files.isEmpty }
           ?? result.groups.first { mode.scopes.contains($0.scope) && !$0.files.isEmpty }
@@ -113,14 +139,36 @@ final class DiffReviewState {
     showAllContext = false
   }
 
+  private func resolvedSelection(_ selection: DiffFileSelection) -> DiffFileSelection {
+    guard selection.scope == .uncommitted,
+      let versions = uncommittedByPath[selection.file.path]
+    else { return selection }
+    var result = selection
+    result.version = selectedVersions[selection.file.path] ?? versions.defaultVersion
+    return result
+  }
+
+  func selectVersion(_ version: WorktreeDiffVersion) {
+    guard let selection, let versions = fileVersions,
+      versions.availableVersions.contains(version), selection.version != version
+    else { return }
+    selectedVersions[selection.file.path] = version
+    showAllContext = false
+    patch = nil
+    isLoadingPatch = true
+  }
+
   func loadPatch() async {
     patch = nil
     patchError = nil
     contextError = nil
-    guard let comparison, let selection else { return }
     let id = UUID()
     patchLoadID = id
-    let key = selection.id
+    guard let comparison, let selection else {
+      isLoadingPatch = false
+      return
+    }
+    let key = selection.patchID
     if let cached = patchCache[key] {
       patch = cached
       isLoadingPatch = false
@@ -130,7 +178,7 @@ final class DiffReviewState {
     defer { if patchLoadID == id { isLoadingPatch = false } }
     do {
       let result = try await workspace.patch(
-        for: selection.file, scope: selection.scope, in: comparison)
+        for: selection.file, scope: selection.scope, in: comparison, version: selection.version)
       try Task.checkCancellation()
       guard patchLoadID == id else { return }
       patch = result
@@ -144,9 +192,10 @@ final class DiffReviewState {
   func contents(for selection: DiffFileSelection) async throws -> WorktreeDiffContents {
     guard let comparison, self.selection == selection else { throw CancellationError() }
     let currentPatch = try await workspace.patch(
-      for: selection.file, scope: selection.scope, in: comparison)
+      for: selection.file, scope: selection.scope, in: comparison, version: selection.version)
     guard currentPatch == patch else { throw WorktreeDiffError.staleComparison }
-    return try await workspace.contents(for: selection.file, scope: selection.scope, in: comparison)
+    return try await workspace.contents(
+      for: selection.file, scope: selection.scope, in: comparison, version: selection.version)
   }
 
   func hasUncommittedChanges(_ file: WorktreeFileChange) -> Bool {
@@ -157,30 +206,19 @@ final class DiffReviewState {
     selection.scope != .behind && hasUncommittedChanges(selection.file)
   }
 
-  private func uncommittedPaths(for file: WorktreeFileChange) -> Set<String> {
-    return Set(
-      comparison?.groups.filter { $0.scope == .unstaged || $0.scope == .staged }
-        .flatMap(\.files).filter {
-          $0.path == file.path || $0.previousPath == file.path
-        }.map(\.path) ?? [])
-  }
-
-  func reviewUncommitted(_ file: WorktreeFileChange, scope: WorktreeDiffScope? = nil) {
+  func reviewUncommitted(_ file: WorktreeFileChange, version: WorktreeDiffVersion? = nil) {
     guard let comparison else { return }
-    let paths = Set([file.path, file.previousPath].compactMap { $0 })
-    let scopes: [WorktreeDiffScope] = scope.map { [$0] } ?? [.unstaged, .staged]
-    for scope in scopes {
-      if let change = comparison.groups.first(where: { $0.scope == scope })?.files.first(where: {
-        paths.contains($0.path) || $0.previousPath.map(paths.contains) == true
-      }) {
-        mode = .workspace
-        select(DiffFileSelection(scope: scope, file: change))
-        return
-      }
+    if let change = comparison.uncommittedFiles.first(where: {
+      $0.id == file.path || $0.file.previousPath == file.path
+    }) {
+      mode = .workspace
+      select(DiffFileSelection(scope: .uncommitted, file: change.file))
+      if let version { selectVersion(version) }
     }
   }
 
-  func prepareDiscard(for selection: DiffFileSelection? = nil) async {
+  func prepareDiscard(for requested: DiffFileSelection? = nil) async {
+    let selection = requested.map(resolvedSelection)
     guard !isBusy, selection.map(canDiscard) != false else { return }
     isPreparingDiscard = true
     discardError = nil
@@ -189,11 +227,11 @@ final class DiffReviewState {
     defer { isPreparingDiscard = false }
     do {
       let plan = try await workspace.prepareDiscard(
-        in: worktree, paths: selection.map { uncommittedPaths(for: $0.file) })
+        in: worktree, paths: selection.map { [$0.file.path] })
       guard plan.head == comparison?.head else { throw WorktreeDiscardError.stalePlan }
       if let selection, let displayedPatch, let comparison {
         let current = try await workspace.patch(
-          for: selection.file, scope: selection.scope, in: comparison)
+          for: selection.file, scope: selection.scope, in: comparison, version: selection.version)
         guard current == displayedPatch else { throw WorktreeDiscardError.stalePlan }
       }
       pendingDiscard = plan
@@ -209,7 +247,7 @@ final class DiffReviewState {
     isDiscarding = true
     defer { isDiscarding = false }
     let order = reviewOrder
-    let index = discardSelection.flatMap { order.firstIndex(of: $0) }
+    let index = discardSelection.flatMap { discarded in order.firstIndex { $0.id == discarded.id } }
     let next =
       index.map { Array(order.dropFirst($0 + 1)) + Array(order.prefix($0).reversed()) } ?? []
     var failure: String?
@@ -240,6 +278,9 @@ final class DiffReviewState {
     case .ahead: return L10n.string("diff.endpoints.ahead")
     case .behind: return L10n.format("diff.endpoints.behind", target)
     case .all: return L10n.format("diff.endpoints.all", target)
+    case .uncommitted:
+      return L10n.string(
+        selection?.version == .staged ? "diff.endpoints.staged" : "diff.endpoints.uncommitted")
     }
   }
 }

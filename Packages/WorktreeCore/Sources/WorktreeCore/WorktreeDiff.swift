@@ -1,7 +1,26 @@
 import Foundation
 
 public enum WorktreeDiffScope: String, CaseIterable, Codable, Sendable {
-  case ahead, behind, all, unstaged, staged
+  case ahead, behind, all, unstaged, staged, uncommitted
+}
+
+public enum WorktreeDiffVersion: String, CaseIterable, Sendable {
+  case current, staged
+}
+
+public struct WorktreeUncommittedFile: Identifiable, Equatable, Sendable {
+  public var id: String { file.path }
+  public let currentFile: WorktreeFileChange?
+  public let stagedVersion: WorktreeFileChange?
+  public var file: WorktreeFileChange { currentFile ?? stagedVersion! }
+  public var defaultVersion: WorktreeDiffVersion { currentFile == nil ? .staged : .current }
+  public var availableVersions: [WorktreeDiffVersion] {
+    (currentFile == nil ? [] : [.current]) + (stagedVersion == nil ? [] : [.staged])
+  }
+
+  public func change(for version: WorktreeDiffVersion) -> WorktreeFileChange? {
+    version == .current ? currentFile : stagedVersion
+  }
 }
 
 public struct WorktreeFileChange: Identifiable, Hashable, Sendable {
@@ -31,6 +50,7 @@ public struct WorktreeComparison: Equatable, Sendable {
   public let targetCommit: String?
   public let commonBase: String?
   public let groups: [WorktreeDiffGroup]
+  public let uncommittedFiles: [WorktreeUncommittedFile]
 }
 
 public struct WorktreeFilePatch: Equatable, Sendable {
@@ -57,15 +77,19 @@ extension GitWorkspace {
   }
 
   public func patch(
-    for file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison
+    for file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison,
+    version: WorktreeDiffVersion? = nil
   ) async throws -> WorktreeFilePatch {
-    try await DiffReader(path: comparison.worktreePath).patch(file, scope: scope, in: comparison)
+    try await DiffReader(path: comparison.worktreePath).patch(
+      file, scope: scope, in: comparison, version: version)
   }
 
   public func contents(
-    for file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison
+    for file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison,
+    version: WorktreeDiffVersion? = nil
   ) async throws -> WorktreeDiffContents {
-    try await DiffReader(path: comparison.worktreePath).contents(file, scope: scope, in: comparison)
+    try await DiffReader(path: comparison.worktreePath).contents(
+      file, scope: scope, in: comparison, version: version)
   }
 }
 
@@ -121,6 +145,7 @@ private struct DiffReader {
       switch scope {
       case .unstaged: options = []
       case .staged: options = ["--cached", head]
+      case .uncommitted: options = [head]
       case .ahead:
         guard let commonBase, let targetCommit else { continue }
         options = [commonBase]
@@ -135,8 +160,9 @@ private struct DiffReader {
       }
       var files = try await changedFiles(options)
       if scope == .unstaged { files += untracked }
-      if scope == .ahead || scope == .all {
-        let oldRevision = scope == .ahead ? commonBase! : targetCommit!
+      if scope == .ahead || scope == .all || scope == .uncommitted {
+        let oldRevision =
+          scope == .uncommitted ? head : (scope == .ahead ? commonBase! : targetCommit!)
         for file in untracked {
           files.removeAll { $0.path == file.path }
           let oldData = try await data(["ls-tree", "-z", oldRevision, "--", file.path])
@@ -192,27 +218,52 @@ private struct DiffReader {
       }
       groups.append(WorktreeDiffGroup(scope: scope, files: files, commitCount: commits))
     }
+    let current = groups.first { $0.scope == .uncommitted }!.files
+    let staged = groups.first { $0.scope == .staged }!.files
+    let changedFromIndex = Set(
+      groups.first { $0.scope == .unstaged }!.files.flatMap {
+        [$0.path, $0.previousPath].compactMap { $0 }
+      })
+    let workingByPath = Dictionary(uniqueKeysWithValues: current.map { ($0.path, $0) })
+    let stagedByPath = Dictionary(uniqueKeysWithValues: staged.map { ($0.path, $0) })
+    let uncommitted = Set(workingByPath.keys).union(stagedByPath.keys).sorted().map { name in
+      let working = workingByPath[name]
+      let saved = stagedByPath[name]
+      let distinct =
+        working == nil || changedFromIndex.contains(name)
+        || saved?.previousPath.map(changedFromIndex.contains) == true
+      return WorktreeUncommittedFile(currentFile: working, stagedVersion: distinct ? saved : nil)
+    }
+    groups.removeAll { $0.scope == .uncommitted }
+    groups.append(
+      WorktreeDiffGroup(scope: .uncommitted, files: uncommitted.map(\.file), commitCount: 0))
     guard try await text(["rev-parse", "--verify", "HEAD"]) == head else {
       throw WorktreeDiffError.staleComparison
     }
     return WorktreeComparison(
       worktreePath: path, head: head, targetName: targetName, targetCommit: targetCommit,
-      commonBase: commonBase, groups: groups)
+      commonBase: commonBase, groups: groups, uncommittedFiles: uncommitted)
   }
 
   func patch(
-    _ file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison
+    _ file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison,
+    version: WorktreeDiffVersion? = nil
   )
     async throws -> WorktreeFilePatch
   {
     try validate(file, scope: scope, in: comparison)
+    if let staged = try stagedChange(file, scope: scope, version: version, in: comparison) {
+      return try await patch(staged, scope: .staged, in: comparison)
+    }
     guard try await text(["rev-parse", "--verify", "HEAD"]) == comparison.head else {
       throw WorktreeDiffError.staleComparison
     }
     if file.isBinary { return WorktreeFilePatch(text: "", isBinary: true) }
     if file.status == "U" { throw WorktreeDiffError.unsupportedFile }
     if file.isUntracked, file.status == "M" {
-      let base = scope == .ahead ? comparison.commonBase : comparison.targetCommit
+      let base =
+        scope == .uncommitted
+        ? comparison.head : (scope == .ahead ? comparison.commonBase : comparison.targetCommit)
       guard let base else { throw WorktreeDiffError.targetUnavailable }
       return WorktreeFilePatch(
         text: String(decoding: try await untrackedDifference(file.path, base: base), as: UTF8.self),
@@ -232,9 +283,13 @@ private struct DiffReader {
   }
 
   func contents(
-    _ file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison
+    _ file: WorktreeFileChange, scope: WorktreeDiffScope, in comparison: WorktreeComparison,
+    version: WorktreeDiffVersion? = nil
   ) async throws -> WorktreeDiffContents {
     try validate(file, scope: scope, in: comparison)
+    if let staged = try stagedChange(file, scope: scope, version: version, in: comparison) {
+      return try await contents(staged, scope: .staged, in: comparison)
+    }
     guard try await text(["rev-parse", "--verify", "HEAD"]) == comparison.head else {
       throw WorktreeDiffError.staleComparison
     }
@@ -255,6 +310,9 @@ private struct DiffReader {
       newRevision = comparison.targetCommit
     case .all:
       oldRevision = comparison.targetCommit
+      newRevision = nil
+    case .uncommitted:
+      oldRevision = comparison.head
       newRevision = nil
     }
     let oldContents =
@@ -359,6 +417,7 @@ private struct DiffReader {
     switch scope {
     case .unstaged: return []
     case .staged: return ["--cached", comparison.head]
+    case .uncommitted: return [comparison.head]
     case .ahead:
       guard let base = comparison.commonBase else { throw WorktreeDiffError.targetUnavailable }
       return [base]
@@ -371,6 +430,20 @@ private struct DiffReader {
       guard let target = comparison.targetCommit else { throw WorktreeDiffError.targetUnavailable }
       return [target]
     }
+  }
+
+  private func stagedChange(
+    _ file: WorktreeFileChange, scope: WorktreeDiffScope, version: WorktreeDiffVersion?,
+    in comparison: WorktreeComparison
+  ) throws -> WorktreeFileChange? {
+    guard scope == .uncommitted else {
+      guard version == nil else { throw WorktreeDiffError.invalidPath }
+      return nil
+    }
+    guard let versions = comparison.uncommittedFiles.first(where: { $0.id == file.path }),
+      let change = versions.change(for: version ?? versions.defaultVersion)
+    else { throw WorktreeDiffError.invalidPath }
+    return (version ?? versions.defaultVersion) == .staged ? change : nil
   }
 
   private func validate(

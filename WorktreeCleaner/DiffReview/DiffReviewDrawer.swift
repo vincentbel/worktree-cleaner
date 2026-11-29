@@ -106,10 +106,11 @@ private struct DiffReviewDrawer: View {
       DiffDiscardConfirmation(
         plan: plan, selection: state.discardSelection,
         worktreeName: state.worktree.branch ?? state.worktree.path.lastPathComponent,
-        onReviewOther: { scope in
+        otherVersion: state.alternateDiscardVersion,
+        onReviewOther: { version in
           state.pendingDiscard = nil
           if let selection = state.discardSelection {
-            state.reviewUncommitted(selection.file, scope: scope)
+            state.reviewUncommitted(selection.file, version: version)
           }
         },
         onDiscard: {
@@ -174,7 +175,13 @@ private struct DiffReviewDrawer: View {
 
   private var fileTreeToolbar: some View {
     HStack(spacing: 8) {
-      Text(L10n.string("diff.files")).foregroundStyle(.secondary)
+      if state.mode == .workspace, let group = state.groups.first {
+        Text(L10n.format("diff.file_count", group.files.count)).foregroundStyle(.secondary)
+        DiffLineStats(additions: group.additions, deletions: group.deletions)
+          .font(.system(size: 10))
+      } else {
+        Text(L10n.string("diff.files")).foregroundStyle(.secondary)
+      }
       Spacer(minLength: 4)
       Button {
         Task { await state.prepareDiscard() }
@@ -227,14 +234,20 @@ private struct DiffReviewDrawer: View {
 
   private var codePane: some View {
     VStack(spacing: 0) {
-      if let selection = state.selection {
+      if let selection = state.selection, let displayedFile = state.displayedFile {
         HStack(spacing: 12) {
           Text(selection.file.path).font(.system(size: 12, weight: .medium, design: .monospaced))
             .lineLimit(1).truncationMode(.middle)
             .help(selection.file.path + "\n" + state.endpoints(for: selection.scope))
+          if selection.scope == .uncommitted, selection.version == .staged,
+            state.fileVersions?.availableVersions.count == 1
+          {
+            Text(L10n.string("diff.version.staged")).font(.system(size: 11)).foregroundStyle(
+              .secondary)
+          }
           Spacer(minLength: 4)
-          if !selection.file.isBinary {
-            DiffLineStats(additions: selection.file.additions, deletions: selection.file.deletions)
+          if !displayedFile.isBinary {
+            DiffLineStats(additions: displayedFile.additions, deletions: displayedFile.deletions)
               .font(.system(size: 11))
           }
           if state.canDiscard(selection) {
@@ -253,6 +266,24 @@ private struct DiffReviewDrawer: View {
         }
         .padding(.horizontal, 16).frame(height: 36)
         Divider()
+        if let versions = state.fileVersions, versions.availableVersions.count > 1 {
+          HStack {
+            Picker(
+              L10n.string("diff.version"),
+              selection: Binding(
+                get: { selection.version ?? versions.defaultVersion },
+                set: { state.selectVersion($0) }
+              )
+            ) {
+              ForEach(versions.availableVersions, id: \.self) { version in
+                Text(L10n.string("diff.version.\(version.rawValue)")).tag(version)
+              }
+            }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+              .disabled(state.isBusy)
+            Spacer(minLength: 0)
+          }.padding(.horizontal, 16).frame(height: 34)
+          Divider()
+        }
         if state.isLoadingPatch {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let error = state.patchError ?? viewerError {
