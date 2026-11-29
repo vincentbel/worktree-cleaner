@@ -287,13 +287,16 @@ tab switches. The toolbar stacks into two rows in narrower windows. Individual
 file headers show the path, line totals and a menu for copying the path or
 expanding the entire file; context can also be expanded inline.
 
-Working-change file headers and tree context menus offer a confirmed discard of
-the file's staged and unstaged changes together. Comparison file menus first
-navigate to that file's working changes. The drawer's worktree menu also offers
-discarding all uncommitted changes. Confirmation states which existing files
+File headers and tree context menus offer a confirmed discard of the file's
+staged and unstaged changes together. The same action appears on hovered and
+selected file-tree rows. Ahead and direct comparison scopes offer this action
+for files with pending changes; behind and committed-only files remain read-only.
+A visible toolbar above the tree offers discarding all uncommitted changes.
+Confirmation states which existing files
 will return to this worktree's HEAD and which new files will move to macOS
 Trash; it calls out staged changes and can navigate to the other working-change
-group before confirmation. After discarding, the drawer selects the next file
+group before confirmation. Comparison confirmations explicitly preserve committed
+contents. After discarding, the drawer selects the next pending file
 in tree order, preserves expansion and scroll position, and refreshes both the
 comparison and repository cleanup recommendations. Discarding never removes a
 worktree or branch.

@@ -81,10 +81,12 @@ main branch's changes since the common base.
 files. In **Working changes**, select App.swift in both file groups to see its
 staged and unstaged changes.
 
-In **Working changes**, use the selected file's discard icon or its tree context
-menu. Verify that Cancel leaves it untouched, the confirmation calls out both
-staged and unstaged contents, and confirming advances to the next file. The
-worktree menu offers discard-all. Test these mutations only in disposable demo
+Use a file's discard icon in its header, hovered tree row, or context menu.
+Ahead and direct comparisons offer it for files with uncommitted changes without
+switching tabs. Verify that Cancel leaves the file untouched, the confirmation
+calls out both staged and unstaged contents, and confirming advances to the next
+pending file in the current view. The toolbar above the tree offers discard-all.
+Test these mutations only in disposable demo
 repositories. Changing a file or staging another version while its confirmation
 is open must reject the operation and refresh the comparison.
 

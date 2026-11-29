@@ -241,7 +241,7 @@ struct DiffFileTree: NSViewRepresentable {
       -> NSView?
     {
       guard let item = item as? DiffTreeItem else { return nil }
-      return NSHostingView(rootView: DiffTreeRow(item: item, uncommitted: state.uncommittedPaths))
+      return NSHostingView(rootView: DiffTreeRow(item: item, state: state))
     }
     func outlineViewSelectionDidChange(_ notification: Notification) {
       guard !updating, !state.isBusy, let outline,
@@ -265,12 +265,11 @@ struct DiffFileTree: NSViewRepresentable {
         title: L10n.string("action.copy_path"), action: #selector(copyPath), keyEquivalent: "")
       copy.target = self
       menu.addItem(copy)
-      if state.mode == .workspace || state.hasUncommittedChanges(file) {
+      if state.canDiscard(selection) {
         menu.addItem(.separator())
         let action = NSMenuItem(
-          title: L10n.string(
-            state.mode == .workspace ? "discard.file_action" : "diff.review_workspace"),
-          action: #selector(reviewOrDiscard), keyEquivalent: "")
+          title: L10n.string("discard.file_action"),
+          action: #selector(discardFile), keyEquivalent: "")
         action.target = self
         menu.addItem(action)
       }
@@ -281,13 +280,9 @@ struct DiffFileTree: NSViewRepresentable {
       OpenTargetService().copyPath(state.worktree.path.appending(path: selection.file.path))
     }
 
-    @objc private func reviewOrDiscard() {
+    @objc private func discardFile() {
       guard let selection = contextSelection else { return }
-      if state.mode == .comparison {
-        state.reviewUncommitted(selection.file)
-      } else {
-        Task { await state.prepareDiscard(for: selection) }
-      }
+      Task { await state.prepareDiscard(for: selection) }
     }
 
     private func saveExpansion() {
@@ -310,7 +305,8 @@ struct DiffFileTree: NSViewRepresentable {
 
 private struct DiffTreeRow: View {
   let item: DiffTreeItem
-  let uncommitted: Set<String>
+  @Bindable var state: DiffReviewState
+  @State private var isHovered = false
 
   var body: some View {
     Group {
@@ -328,7 +324,7 @@ private struct DiffTreeRow: View {
             HStack(spacing: 5) {
               Text(L10n.format("diff.commit_count", group.commitCount)).foregroundStyle(.secondary)
               if group.scope == .ahead {
-                let count = group.files.count { uncommitted.contains($0.path) }
+                let count = group.files.count { state.hasUncommittedChanges($0) }
                 if count > 0 {
                   Text(L10n.format("diff.includes_uncommitted", count)).foregroundStyle(.secondary)
                 }
@@ -343,6 +339,21 @@ private struct DiffTreeRow: View {
           Text(item.name).lineLimit(1).truncationMode(.middle)
           Spacer(minLength: 4)
           if let file = item.file {
+            let selection = DiffFileSelection(scope: item.scope, file: file)
+            if state.canDiscard(selection) {
+              let visible = isHovered || state.selection?.id == item.id
+              Button {
+                Task { await state.prepareDiscard(for: selection) }
+              } label: {
+                Image(systemName: "arrow.uturn.backward")
+                  .font(.system(size: 11)).frame(width: 22, height: 22)
+                  .contentShape(Rectangle())
+              }.buttonStyle(.plain).foregroundStyle(.secondary)
+                .help(L10n.string("discard.file_action"))
+                .accessibilityLabel(L10n.format("discard.file_accessibility", file.path))
+                .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
+                .disabled(state.isBusy)
+            }
             Text(file.status == "?" ? "U" : file.status)
               .font(.system(size: 10, design: .monospaced))
               .foregroundStyle(
@@ -353,7 +364,9 @@ private struct DiffTreeRow: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
     .help(item.file?.path ?? item.name)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: item.file == nil ? .combine : .contain)
   }
 }

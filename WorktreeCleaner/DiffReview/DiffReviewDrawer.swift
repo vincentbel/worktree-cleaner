@@ -63,6 +63,8 @@ private struct DiffReviewDrawer: View {
               message(L10n.string("diff.target_unavailable"))
             } else {
               VStack(spacing: 0) {
+                fileTreeToolbar
+                Divider()
                 if state.isFileTreeLimited {
                   Text(L10n.format("diff.file_tree_limit", DiffReviewState.fileTreeLimit))
                     .font(.caption)
@@ -140,15 +142,6 @@ private struct DiffReviewDrawer: View {
             .accessibilityLabel(
               L10n.string(state.isDiscarding ? "discard.in_progress" : "discard.preparing"))
         }
-        Menu {
-          Button(L10n.string("discard.all_action"), role: .destructive) {
-            Task { await state.prepareDiscard() }
-          }.disabled(state.uncommittedPaths.isEmpty || state.isBusy)
-        } label: {
-          Image(systemName: "ellipsis").frame(width: 28, height: 28)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-          .help(L10n.string("diff.worktree_actions")).accessibilityLabel(
-            L10n.string("diff.worktree_actions"))
         Button {
           state.refreshID = UUID()
         } label: {
@@ -177,6 +170,21 @@ private struct DiffReviewDrawer: View {
         }
       }.padding(.horizontal, 16)
     }.background(Color(nsColor: .controlBackgroundColor))
+  }
+
+  private var fileTreeToolbar: some View {
+    HStack(spacing: 8) {
+      Text(L10n.string("diff.files")).foregroundStyle(.secondary)
+      Spacer(minLength: 4)
+      Button {
+        Task { await state.prepareDiscard() }
+      } label: {
+        Label(L10n.string("discard.all_short"), systemImage: "arrow.uturn.backward")
+      }.buttonStyle(.borderless)
+        .help(L10n.string("discard.all_action"))
+        .accessibilityLabel(L10n.string("discard.all_action"))
+        .disabled(state.uncommittedPaths.isEmpty || state.isBusy)
+    }.font(.system(size: 11)).frame(height: 32).padding(.horizontal, 12)
   }
 
   private var modeTabs: some View {
@@ -229,7 +237,7 @@ private struct DiffReviewDrawer: View {
             DiffLineStats(additions: selection.file.additions, deletions: selection.file.deletions)
               .font(.system(size: 11))
           }
-          if state.mode == .workspace {
+          if state.canDiscard(selection) {
             Button(role: .destructive) {
               Task { await state.prepareDiscard(for: selection) }
             } label: {

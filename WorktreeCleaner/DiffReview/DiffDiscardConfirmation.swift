@@ -19,6 +19,9 @@ struct DiffDiscardConfirmation: View {
         .font(.system(.body, design: .monospaced)).textSelection(.enabled)
         .lineLimit(3).truncationMode(.middle)
       VStack(alignment: .leading, spacing: 8) {
+        if selection?.scope == .ahead || selection?.scope == .all {
+          Text(L10n.string("discard.confirm.keep_committed"))
+        }
         if plan.restoredFileCount > 0 {
           Text(L10n.format("discard.confirm.restore", plan.restoredFileCount))
         }
@@ -27,7 +30,7 @@ struct DiffDiscardConfirmation: View {
         }
         if plan.stagedFileCount > 0 && plan.unstagedFileCount > 0 {
           Text(L10n.string("discard.confirm.both"))
-          if let selection {
+          if let selection, selection.scope == .staged || selection.scope == .unstaged {
             let other: WorktreeDiffScope = selection.scope == .staged ? .unstaged : .staged
             Button(
               L10n.string(other == .staged ? "discard.review_staged" : "discard.review_unstaged")

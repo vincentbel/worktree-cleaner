@@ -185,7 +185,6 @@
 "diff.metadata_only" = "Only the file path or permissions changed. There are no text differences.";
 "diff.file_tree_limit" = "Showing up to %d files per group. Additional files are omitted; totals include all files.";
 
-"diff.worktree_actions" = "Worktree actions";
 "discard.file_action" = "Discard Uncommitted Changes in This File…";
 "discard.all_action" = "Discard All Uncommitted Changes…";
 "discard.in_progress" = "Discarding changes";
@@ -200,3 +199,7 @@
 "discard.confirm.button" = "Discard Changes";
 "discard.review_staged" = "Review Staged Changes";
 "discard.review_unstaged" = "Review Unstaged Changes";
+"diff.files" = "Changed files";
+"discard.all_short" = "Discard All…";
+"discard.confirm.keep_committed" = "Committed changes are kept. Only uncommitted changes will be discarded.";
+"discard.file_accessibility" = "Discard uncommitted changes · %@";
