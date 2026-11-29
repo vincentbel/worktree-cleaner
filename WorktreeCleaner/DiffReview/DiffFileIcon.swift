@@ -6,8 +6,7 @@ struct DiffFileIcon: View {
       .renderingMode(.template)
       .resizable()
       .scaledToFit()
-      // Lucide's padding makes an 18 pt canvas match the 15 pt system symbols.
-      .frame(width: 18, height: 18)
+      .frame(width: 16, height: 16)
       .accessibilityHidden(true)
   }
 }
