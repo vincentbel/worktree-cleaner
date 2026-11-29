@@ -73,9 +73,6 @@ work protected.
   </tr>
 </table>
 
-Squash detection, content-based cleanup checks, and diff review are available in
-[source builds](docs/development.md#command-line-build).
-
 Cleanup keeps Git branches and rechecks Git state before removal.
 [Read the cleanup policy](docs/architecture.md#cleanup-safety-policy) for protected
 worktrees, pending contents, and detached HEADs.
