@@ -766,6 +766,7 @@ private struct WorktreeTable: View {
 
   @State private var batchSelectionState = WorktreeBatchSelection()
   @State private var sortOrder = WorktreeSortOrder()
+  @State private var columnWidths = WorktreeGridColumnWidths()
   var body: some View {
     VStack(spacing: 0) {
       HStack {
@@ -866,6 +867,7 @@ private struct WorktreeTable: View {
             ScrollView(.horizontal) {
               VStack(spacing: 0) {
                 WorktreeGridHeader(
+                  columnWidths: $columnWidths,
                   selections: batchRemovalSelectableWorktrees.map {
                     headerSelection(for: $0)
                   },
@@ -881,6 +883,7 @@ private struct WorktreeTable: View {
                 ForEach(Array(displayedWorktrees.enumerated()), id: \.element.id) {
                   index, worktree in
                   WorktreeGridRow(
+                    columnWidths: columnWidths,
                     worktree: worktree,
                     agentProjects: agentProjectAssociations[worktree.id] ?? [],
                     allocatedBytes: worktreeAllocatedBytes[worktree.id],
@@ -894,7 +897,7 @@ private struct WorktreeTable: View {
                   .overlay(alignment: .bottom) { Divider() }
                 }
               }
-              .frame(width: WorktreeGridMetrics.contentWidth, alignment: .leading)
+              .frame(width: columnWidths.contentWidth, alignment: .leading)
             }
             .frame(
               width: max(0, geometry.size.width - actionWidth - 1),
@@ -904,15 +907,14 @@ private struct WorktreeTable: View {
             Divider()
 
             VStack(spacing: 0) {
-              Text(L10n.string("column.actions"))
-                .font(.caption)
-                .fontWeight(.medium)
-                .foregroundStyle(.secondary)
-                .frame(
-                  width: actionWidth,
-                  height: WorktreeGridMetrics.headerHeight
-                )
-                .background(.bar)
+              GridCell(width: actionWidth) {
+                Text(L10n.string("column.actions"))
+              }
+              .font(.caption)
+              .fontWeight(.medium)
+              .foregroundStyle(.secondary)
+              .frame(height: WorktreeGridMetrics.headerHeight)
+              .background(.bar)
 
               ForEach(Array(displayedWorktrees.enumerated()), id: \.element.id) {
                 index, worktree in
@@ -1097,19 +1099,25 @@ private enum WorktreeGridMetrics {
   static let headerHeight: CGFloat = 30
   static let rowHeight: CGFloat = 56
   static let selectionWidth: CGFloat = 44
-  static let worktreeWidth: CGFloat = 260
-  static let statusWidth: CGFloat = 180
-  static let diskWidth: CGFloat = 110
-  static let commitDateWidth: CGFloat = 160
-  static let recommendationWidth: CGFloat = 330
-  static let pathWidth: CGFloat = 420
   static let actionWidth: CGFloat = 120
-  static let contentWidth =
-    selectionWidth + worktreeWidth + statusWidth + diskWidth + commitDateWidth
-    + recommendationWidth + pathWidth
+}
+
+private struct WorktreeGridColumnWidths {
+  var worktree: CGFloat = 260
+  var status: CGFloat = 180
+  var disk: CGFloat = 110
+  var commitDate: CGFloat = 160
+  var recommendation: CGFloat = 330
+  var path: CGFloat = 420
+
+  var contentWidth: CGFloat {
+    WorktreeGridMetrics.selectionWidth + worktree + status + disk + commitDate
+      + recommendation + path
+  }
 }
 
 private struct WorktreeGridHeader: View {
+  @Binding var columnWidths: WorktreeGridColumnWidths
   let selections: [Binding<Bool>]
   let isSelectionDisabled: Bool
   let sortOrder: WorktreeSortOrder
@@ -1126,26 +1134,45 @@ private struct WorktreeGridHeader: View {
           .help(L10n.string("batch.select_all.help"))
           .accessibilityLabel(L10n.string("batch.select_all.label"))
       }
-      GridCell(width: WorktreeGridMetrics.worktreeWidth) {
+      columnHeader($columnWidths.worktree, minimumWidth: 140, titleKey: "column.branch") {
         sortButton(.branch)
       }
-      GridCell(width: WorktreeGridMetrics.statusWidth) { Text(L10n.string("column.status")) }
-      GridCell(width: WorktreeGridMetrics.diskWidth) {
+      columnHeader($columnWidths.status, minimumWidth: 120, titleKey: "column.status") {
+        Text(L10n.string("column.status"))
+      }
+      columnHeader($columnWidths.disk, minimumWidth: 90, titleKey: "column.disk_usage") {
         sortButton(.diskUsage)
       }
-      GridCell(width: WorktreeGridMetrics.commitDateWidth) {
+      columnHeader($columnWidths.commitDate, minimumWidth: 120, titleKey: "column.last_commit") {
         sortButton(.commitDate)
       }
-      GridCell(width: WorktreeGridMetrics.recommendationWidth) {
+      columnHeader(
+        $columnWidths.recommendation, minimumWidth: 180, titleKey: "column.recommendation"
+      ) {
         Text(L10n.string("column.recommendation"))
       }
-      GridCell(width: WorktreeGridMetrics.pathWidth) { sortButton(.path) }
+      columnHeader($columnWidths.path, minimumWidth: 160, titleKey: "column.path") {
+        sortButton(.path)
+      }
     }
     .font(.caption)
     .fontWeight(.medium)
     .foregroundStyle(.secondary)
     .frame(height: WorktreeGridMetrics.headerHeight)
     .background(.bar)
+  }
+
+  private func columnHeader<Content: View>(
+    _ width: Binding<CGFloat>, minimumWidth: CGFloat, titleKey: String,
+    @ViewBuilder content: () -> Content
+  ) -> some View {
+    GridCell(width: width.wrappedValue, content: content)
+      .frame(height: WorktreeGridMetrics.headerHeight)
+      .overlay(alignment: .trailing) {
+        WorktreeColumnResizeHandle(
+          width: width, minimumWidth: minimumWidth, titleKey: titleKey
+        )
+      }
   }
 
   private func sortButton(_ column: WorktreeSortColumn) -> some View {
@@ -1175,7 +1202,50 @@ private struct WorktreeGridHeader: View {
   }
 }
 
+private struct WorktreeColumnResizeHandle: View {
+  @Binding var width: CGFloat
+  let minimumWidth: CGFloat
+  let titleKey: String
+
+  @State private var dragStartWidth: CGFloat?
+
+  var body: some View {
+    Rectangle()
+      .fill(Color(nsColor: .separatorColor))
+      .frame(width: 1, height: 14)
+      .frame(width: 8, height: WorktreeGridMetrics.headerHeight, alignment: .trailing)
+      .contentShape(Rectangle())
+      .gesture(
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+          .onChanged { value in
+            let startWidth = dragStartWidth ?? width
+            dragStartWidth = startWidth
+            width = max(minimumWidth, startWidth + value.translation.width)
+          }
+          .onEnded { _ in dragStartWidth = nil }
+      )
+      .onContinuousHover { phase in
+        switch phase {
+        case .active: NSCursor.resizeLeftRight.set()
+        case .ended: NSCursor.arrow.set()
+        }
+      }
+      .help(L10n.format("column.resize", L10n.string(titleKey)))
+      .accessibilityElement()
+      .accessibilityLabel(L10n.format("column.resize", L10n.string(titleKey)))
+      .accessibilityValue("\(Int(width))")
+      .accessibilityAdjustableAction { direction in
+        switch direction {
+        case .increment: width += 20
+        case .decrement: width = max(minimumWidth, width - 20)
+        @unknown default: break
+        }
+      }
+  }
+}
+
 private struct WorktreeGridRow: View {
+  let columnWidths: WorktreeGridColumnWidths
   let worktree: GitWorktree
   let agentProjects: [AgentProject]
   let allocatedBytes: Int64?
@@ -1198,7 +1268,7 @@ private struct WorktreeGridRow: View {
             )
           )
       }
-      GridCell(width: WorktreeGridMetrics.worktreeWidth) {
+      GridCell(width: columnWidths.worktree) {
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 5) {
             Text(worktree.branch ?? "Detached HEAD")
@@ -1219,7 +1289,7 @@ private struct WorktreeGridRow: View {
         }
       }
 
-      GridCell(width: WorktreeGridMetrics.statusWidth) {
+      GridCell(width: columnWidths.status) {
         if worktree.status?.isClean == false, !worktree.isPrunable {
           Button(action: onReviewChanges) {
             HStack(spacing: 6) {
@@ -1239,14 +1309,14 @@ private struct WorktreeGridRow: View {
         }
       }
 
-      GridCell(width: WorktreeGridMetrics.diskWidth) {
+      GridCell(width: columnWidths.disk) {
         DiskUsageLabel(
           allocatedBytes: allocatedBytes,
           isMeasuring: isMeasuringDiskUsage
         )
       }
 
-      GridCell(width: WorktreeGridMetrics.commitDateWidth) {
+      GridCell(width: columnWidths.commitDate) {
         if let date = worktree.commitDate {
           Text(date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute()))
             .font(.callout.monospacedDigit())
@@ -1262,11 +1332,11 @@ private struct WorktreeGridRow: View {
         }
       }
 
-      GridCell(width: WorktreeGridMetrics.recommendationWidth) {
+      GridCell(width: columnWidths.recommendation) {
         RecommendationLabel(worktree: worktree)
       }
 
-      GridCell(width: WorktreeGridMetrics.pathWidth) {
+      GridCell(width: columnWidths.path) {
         Text(worktree.path.path)
           .font(.caption.monospaced())
           .foregroundStyle(.secondary)
@@ -1301,9 +1371,11 @@ private struct GridCell<Content: View>: View {
 
   var body: some View {
     content
+      .lineLimit(1)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 10)
       .frame(width: width, alignment: .leading)
+      .clipped()
   }
 }
 

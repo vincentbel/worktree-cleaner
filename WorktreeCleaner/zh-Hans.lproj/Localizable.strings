@@ -74,6 +74,7 @@
 "column.recommendation" = "建议";
 "column.path" = "路径";
 "column.actions" = "操作";
+"column.resize" = "调整“%@”列宽";
 "worktree.main" = "Main worktree";
 "project.association.label" = "已加入 %@ 项目";
 "project.association.binding" = "项目：%@\n路径：%@";
